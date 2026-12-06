@@ -2959,6 +2959,7 @@ dependencies = [
 name = "gridcraft"
 version = "0.20.0"
 dependencies = [
+ "android-activity",
  "arboard",
  "chrono",
  "craft-automation",

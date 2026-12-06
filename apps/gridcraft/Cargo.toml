@@ -7,6 +7,10 @@ publish = false
 default-run = "gridcraft"
 description = "GridCraft desktop app"
 
+[lib]
+# The desktop binary is a shim over this library (and Android's entry crate opens the same app).
+crate-type = ["rlib"]
+
 [lints]
 workspace = true
 
@@ -14,7 +18,7 @@ workspace = true
 gridcraft-engine = { workspace = true }
 gridcraft-ui-egui = { workspace = true }
 gridcraft-sandbox = { workspace = true }
-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "clipboard"] }
+eframe = { workspace = true, features = ["default_fonts", "wgpu"] }
 egui = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
@@ -29,7 +33,9 @@ winresource = "0.1"
 # Retain X11 fallback; draw Wayland client-side controls without bundled title fonts.
 winit = { version = "0.30", default-features = false, features = ["x11", "wayland-csd-adwaita-notitle"] }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Android: no rfd or arboard backend, no nightly profile machinery, no control server or agents,
+# no update helper, and the print spooler is desktop-only.
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
 # Nightly self-isolation, launch protocol, and security fence (storytold/craft-libs).
 craft-nightly = { workspace = true }
 # Same craft-libs revision as the workspace's craft-update and craft-window (see the root
@@ -44,6 +50,19 @@ craft-control = { workspace = true, features = ["agents"] }
 # `--control`: the framework's control server and its token, the ones the agents link runs.
 craft-automation = { workspace = true, features = ["agents", "ui"] }
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# Not on Android: eframe only builds `accesskit` there with a desktop backend set, and Wayland,
+# X11 and the system clipboard (arboard's backend) don't exist on a phone.
+eframe = { workspace = true, features = ["accesskit", "clipboard", "wayland", "x11"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The NativeActivity handle eframe's event loop needs (`NativeOptions.android_app`); the same 0.6
+# instance winit and eframe use, so the handle passes across crates as one type.
+android-activity = { version = "0.6", default-features = false, features = ["native-activity"] }
+# eframe's Android backend (NativeActivity via winit). Without it android-activity builds with no
+# backend and fails to compile.
+eframe = { workspace = true, features = ["android-native-activity"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 arboard = { workspace = true, features = ["image-data", "wayland-data-control"] }
