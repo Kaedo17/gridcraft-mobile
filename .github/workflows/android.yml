@@ -148,7 +148,11 @@ jobs:
           grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
           grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
           grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
-          grep -q "application-label:'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no app label"; exit 1; }
+          # badging prints an application-label line only when the APK has a resource table (the
+          # launcher icon, the first resource, arrives in P4); the compiled manifest is what the
+          # device's package manager reads, so check that instead.
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
           unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
           echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
 
@@ -382,7 +386,11 @@ jobs:
           grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
           grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
           grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
-          grep -q "application-label:'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no app label"; exit 1; }
+          # badging prints an application-label line only when the APK has a resource table (the
+          # launcher icon, the first resource, arrives in P4); the compiled manifest is what the
+          # device's package manager reads, so check that instead.
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
           unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
           echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
 
