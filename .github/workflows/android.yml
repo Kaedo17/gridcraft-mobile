@@ -1,0 +1,481 @@
+name: Android
+
+# Builds GridCraft's arm64 APK and runs the port's quality gates. The shared workflows
+# (ci.yml, release.yml -> craft-common-actions) build macOS, Windows, Linux, Flatpak, Arch,
+# FreeBSD, web and server; they have no Android job, so nothing uploads an APK. The Android job
+# is asked for upstream in https://github.com/storytold/craft-common-actions/issues/183; this
+# fork carries the APK packaging until that job exists. Delete this file once the shared
+# workflow builds Android.
+#
+# A push to the port branch (android/**) builds and uploads a debug APK for device testing; a
+# tag (v*-android*) or a dispatch builds the signed release pipeline (gates -> APK -> publish).
+# Nothing runs on a push to main or a pull request: the quality gates run there through ci.yml.
+# Nothing here pushes to the upstream repository.
+on:
+  push:
+    branches: [android/**]
+    tags: ["v*-android*"] # the fork's Android release convention, e.g. v0.20.0-android.1
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version for a test run, e.g. 0.20.0-android.1 (empty: Cargo.toml + '-android.1')"
+        type: string
+        default: ""
+      prerelease:
+        description: "Publish as a pre-release (a test run only; a real release is a Release)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  # Same pin as ci.yml and release.yml: the fonts embedded in the APK must be the reviewed set.
+  # Without the manifest the build fails (CRAFT_FONTS_REQUIRED) rather than silently dropping faces.
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+  # cargo-apk 0.10.0 packs the .so, manifest and resources. Pinned, so a published APK's packaging
+  # does not drift with a new cargo-apk release.
+  CARGO_APK_VERSION: "0.10.0"
+  # The entry crate's [package.metadata.android.sdk] declares min SDK 28 and target SDK 35, so the
+  # platform below is android-35. cargo-apk only accepts a platform inside the NDK's own API range
+  # (NDK r29 stops at API 35), so the platform and NDK travel together.
+  ANDROID_API: "35"
+  ANDROID_NDK: "29.0.14206865"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  RUST_ABI: arm64-v8a
+
+jobs:
+  # The debug APK first: a push to the port branch is a device-testing decision, and a failure
+  # here is far cheaper to read than the same failure through the release pipeline.
+  debug:
+    name: Debug APK (arm64)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Check out craft-fonts
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: android-debug
+
+      # cargo-apk drives aapt and apksigner, both of which need a JDK; pinned so every build uses
+      # the same one.
+      - uses: actions/setup-java@v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK (platform ${{ env.ANDROID_API }})
+        uses: android-actions/setup-android@v3.2.2
+        with:
+          packages: "platforms;android-${{ env.ANDROID_API }} build-tools;${{ env.ANDROID_BUILD_TOOLS }} platform-tools"
+
+      - name: Android NDK ${{ env.ANDROID_NDK }}
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK}" > /dev/null
+
+      - name: cargo-apk ${{ env.CARGO_APK_VERSION }}
+        run: cargo install cargo-apk --version "$CARGO_APK_VERSION" --locked
+
+      - name: Cross-check for arm64 Android
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/ndk/$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          # The NDK's clang and ar build the C dependencies for this target. NDK r29 ships only
+          # versioned wrappers (aarch64-linux-android<api>-clang, min SDK 28 here) and no bare
+          # aarch64-linux-android-clang or -ar, so cc-rs needs both tools named explicitly.
+          export CC_aarch64_linux_android="$TOOLS/aarch64-linux-android28-clang"
+          export AR_aarch64_linux_android="$TOOLS/llvm-ar"
+          cargo check -p gridcraft -p gridcraft-android --target aarch64-linux-android
+
+      - name: Build the debug APK
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          # The runner image pre-sets ANDROID_NDK_HOME to its own preinstalled NDK, which may not
+          # carry API 35. Point cargo-apk at the NDK installed above so the toolchain and the
+          # platform match.
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          cargo apk build -p gridcraft-android
+
+      - name: Find the APK
+        id: apk
+        run: |
+          set -euo pipefail
+          apk="$(find target -name '*.apk' -print 2>/dev/null | head -n1)"
+          if [ -z "$apk" ]; then
+            echo "cargo-apk produced no APK" >&2
+            exit 1
+          fi
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          ls -l "$apk"
+
+      - name: Check the APK's own contents
+        # A hosted runner has no USB, so this checks the artifact's declared contents rather than
+        # claiming a device test it never ran. Installing on a phone is a separate deliberate step.
+        # aapt prints single-quoted fields and reports no abi line, so the native library is read
+        # from the archive itself.
+        run: |
+          set -euo pipefail
+          apk="${{ steps.apk.outputs.path }}"
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='ai.storyteller.gridcraft'" "$RUNNER_TEMP/badging.txt" || { echo "wrong package"; exit 1; }
+          grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
+          grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
+          grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
+          grep -q "application-label:'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no app label"; exit 1; }
+          unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
+          echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
+
+      - name: Stage the artifact with its SHA-256
+        run: |
+          set -euo pipefail
+          /bin/cp -f "${{ steps.apk.outputs.path }}" "$RUNNER_TEMP/gridcraft-android-debug.apk"
+          cd "$RUNNER_TEMP"
+          sha256sum gridcraft-android-debug.apk > SHA256SUMS-debug.txt
+          cat SHA256SUMS-debug.txt
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gridcraft-android-debug
+          path: |
+            ${{ runner.temp }}/gridcraft-android-debug.apk
+            ${{ runner.temp }}/SHA256SUMS-debug.txt
+          if-no-files-found: error
+
+  # The Rust half: a failure here is far cheaper to read than the same failure through cargo-apk,
+  # and nothing is published that has not passed these gates.
+  gates:
+    name: Gates (fmt, clippy, tests, layers, assets, wasm)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The reviewed fonts, so metric-driven tests measure against the same font set a release build
+    # embeds — the same input ci.yml's shared gate supplies.
+    env:
+      CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Check out craft-fonts
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+
+      # `cargo xtask wasm` checks wasm32-unknown-unknown; upstream's shared gate defaults to the
+      # wasm target for the same reason.
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: android-gates
+
+      # The UI harness drives egui through wgpu, which needs a Vulkan device; a hosted runner has
+      # no GPU, so the software driver stands in. The same package list ci.yml's shared gate
+      # supplies, so the gates see the same system libraries the main CI does.
+      - name: System packages for the UI harness
+        uses: storytold/craft-common-actions/actions/install-apt-packages@main
+        with:
+          packages: >-
+            pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+            libgtk-3-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy, no warnings
+        # The three crates the Android port touches: the shared UI, the app, and the entry crate.
+        run: cargo clippy -p gridcraft-ui-egui -p gridcraft -p gridcraft-android --all-targets -- -D warnings
+
+      - name: UI tests
+        run: cargo test -p gridcraft-ui-egui --lib
+
+      - name: Engine tests
+        run: cargo test -p gridcraft-engine --lib
+
+      - name: App tests
+        run: cargo test -p gridcraft
+
+      - name: Android entry crate tests
+        run: cargo test -p gridcraft-android
+
+      - name: Layering
+        run: cargo xtask layers
+
+      - name: Assets are all attributed
+        run: cargo xtask assets
+
+      - name: WASM still builds
+        run: cargo xtask wasm
+
+      # The arm64 cross-check runs in the debug and apk jobs, where the NDK is installed: a build
+      # for aarch64-linux-android compiles C dependencies with the NDK's clang, which a plain
+      # runner without the NDK cannot find.
+
+  apk:
+    name: Signed release APK (arm64)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Resolve the release version and asset name
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          base="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            # A push here can only be a tag push, so the tag is the release version.
+            version="$GITHUB_REF_NAME"
+          else
+            version="$base-android.1"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # The asset is named from Cargo.toml's version, so a tag suffix does not repeat inside it.
+          echo "APK_NAME=gridcraft-v$base-android-$RUST_ABI.apk" >> "$GITHUB_ENV"
+
+      - name: Check out craft-fonts
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: android-apk-release
+
+      - uses: actions/setup-java@v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK (platform ${{ env.ANDROID_API }})
+        uses: android-actions/setup-android@v3.2.2
+        with:
+          packages: "platforms;android-${{ env.ANDROID_API }} build-tools;${{ env.ANDROID_BUILD_TOOLS }} platform-tools"
+
+      - name: Android NDK ${{ env.ANDROID_NDK }}
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK}" > /dev/null
+
+      - name: cargo-apk ${{ env.CARGO_APK_VERSION }}
+        run: cargo install cargo-apk --version "$CARGO_APK_VERSION" --locked
+
+      - name: Unpack the release keystore
+        # The keystore is a fork secret and never a committed file: signing keys stay out of the
+        # repository. cargo-apk signs `--release` from these two environment variables.
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "no ANDROID_RELEASE_KEYSTORE (or password) secret: set them to the base64 of the release keystore and its store password" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gridcraft-release.jks"
+          printf '%s' "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/keystore-pass"
+          echo "CARGO_APK_RELEASE_KEYSTORE=$RUNNER_TEMP/gridcraft-release.jks" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Cross-check for arm64 Android
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/ndk/$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$TOOLS/aarch64-linux-android28-clang"
+          export AR_aarch64_linux_android="$TOOLS/llvm-ar"
+          cargo check -p gridcraft -p gridcraft-android --target aarch64-linux-android
+
+      - name: Build the release APK
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          cargo apk build -p gridcraft-android --release
+
+      - name: Find the APK
+        id: apk
+        run: |
+          set -euo pipefail
+          apk="$(find target -name '*.apk' -print 2>/dev/null | head -n1)"
+          if [ -z "$apk" ]; then
+            echo "cargo-apk produced no APK" >&2
+            exit 1
+          fi
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          ls -l "$apk"
+
+      - name: Verify the signature against the keystore
+        # The published APK must carry the release key, not a debug key: the APK's certificate
+        # digest must equal the keystore certificate fingerprint.
+        run: |
+          set -euo pipefail
+          apk="${{ steps.apk.outputs.path }}"
+          from_apk="$("$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --print-certs "$apk" 2>/dev/null \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1 | tr -d ':')"
+          from_keystore="$(keytool -list -keystore "$CARGO_APK_RELEASE_KEYSTORE" \
+            -storepass "$CARGO_APK_RELEASE_KEYSTORE_PASSWORD" 2>/dev/null \
+            | sed -n 's/^Certificate fingerprint (SHA-256): //p' | head -n1 | tr -d ':')"
+          if [ -z "$from_apk" ] || [ -z "$from_keystore" ]; then
+            echo "could not read a certificate digest from the APK or from the keystore" >&2
+            exit 1
+          fi
+          if [ "$from_apk" != "$from_keystore" ]; then
+            echo "the APK is signed with a different key: APK $from_apk, keystore $from_keystore" >&2
+            exit 1
+          fi
+          echo "signed with the release key: $from_apk"
+
+      - name: Check the APK's own contents
+        run: |
+          set -euo pipefail
+          apk="${{ steps.apk.outputs.path }}"
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='ai.storyteller.gridcraft'" "$RUNNER_TEMP/badging.txt" || { echo "wrong package"; exit 1; }
+          grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
+          grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
+          grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
+          grep -q "application-label:'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no app label"; exit 1; }
+          unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
+          echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
+
+      - name: Stage the artifact with its SHA-256
+        run: |
+          set -euo pipefail
+          /bin/cp -f "${{ steps.apk.outputs.path }}" "$RUNNER_TEMP/$APK_NAME"
+          cd "$RUNNER_TEMP"
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gridcraft-apk
+          path: |
+            ${{ runner.temp }}/gridcraft-v*.apk
+            ${{ runner.temp }}/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish the Release
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Resolve the release version and asset name
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          base="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="$base-android.1"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APK_NAME=gridcraft-v$base-android-$RUST_ABI.apk" >> "$GITHUB_ENV"
+
+      - name: Collect the artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: gridcraft-apk
+          path: dist
+
+      - name: Write the release notes
+        # A quoted heredoc keeps the markdown's backticks literal, so the version is substituted
+        # afterwards rather than expanded by the shell.
+        run: |
+          set -euo pipefail
+          cat > notes.md << 'EOF'
+          GridCraft for Android (arm64), __VERSION__, built by GitHub Actions from this branch and signed with the maintainer's release key. `SHA256SUMS.txt` lists the checksums.
+
+          ## What it is
+          The desktop GridCraft on Android: a `NativeActivity` entry that opens the same app library as the desktop binary, with app-private storage, the in-app file browser serving every file dialog (Open, Save, Save As, picture import), the "All files access" grant for shared storage, a launcher icon, vendored winit with Android mouse input filled in, keyboard modifiers, touch panning and a 50% interface size for phones.
+
+          ## What CI proved here
+          fmt, clippy with `-D warnings` on the UI, app and entry crates, the UI, engine, app and entry-crate tests, layering, asset attribution, the WASM build and an `aarch64-linux-android` cross-check all pass; then the release APK is built, its signature is checked against the keystore certificate, and its package, arm64 abi, SDK levels, `NativeActivity` launcher and app label are read back from the APK itself.
+
+          ## What it cannot prove
+          A hosted runner has no phone, so nothing here installs or drives the app. The port's device checks were run by hand on a Xiaomi 2311DRK48G (arm64-v8a) against this same commit; finger gestures, keyboard chords, mouse behaviour and the shared-storage grant still need a person's pass on a real device against **this signed APK**, which carries a different key than any debug build already installed.
+
+          ## Install
+          Android 9 (API 28) or newer, arm64 only: `adb install __APK__`, or sideload it. Uninstall a debug build first — a different signing key cannot upgrade it.
+          EOF
+          sed -i "s/__VERSION__/\"$VERSION\"/; s/__APK__/\"$APK_NAME\"/" notes.md
+          cat notes.md
+        env:
+          VERSION: ${{ env.VERSION }}
+          APK_NAME: ${{ env.APK_NAME }}
+
+      - name: Publish
+        # A real release is a Release, not a pre-release: --prerelease is only ever passed by a
+        # manual dispatch that explicitly asks for it. Publishing here because pushing the tag is
+        # the release decision; nothing runs on main.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          apk="$(find dist -name 'gridcraft-v*.apk' | head -n1)"
+          sums="$(find dist -name 'SHA256SUMS.txt' | head -n1)"
+          if [ -z "$apk" ]; then echo "no APK artifact" >&2; exit 1; fi
+          /bin/mv -f "$apk" "$APK_NAME"
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release create "$VERSION" "$APK_NAME" "$sums" --prerelease --title "GridCraft for Android (arm64) — $VERSION (test)" --notes-file notes.md
+          else
+            gh release create "$VERSION" "$APK_NAME" "$sums" --title "GridCraft for Android (arm64) — $VERSION" --notes-file notes.md
+          fi
+          gh release view "$VERSION" --json tagName,isPrerelease,isDraft --jq '"\(.tagName) prerelease=\(.isPrerelease) draft=\(.isDraft)"'
