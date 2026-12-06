@@ -2989,6 +2989,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gridcraft-android"
+version = "0.20.0"
+dependencies = [
+ "android-activity",
+ "gridcraft",
+ "log",
+]
+
+[[package]]
 name = "gridcraft-calc"
 version = "0.20.0"
 dependencies = [
