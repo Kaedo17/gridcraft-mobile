@@ -13,6 +13,10 @@ pub struct Services {
     pub printers: Option<printing::Discover>,
     /// Desktop: submit the PDF with the chosen settings on a worker.
     pub print_native: Option<printing::Submit>,
+    /// The host's app-private storage root: the folder the in-app file browser (`android_file`)
+    /// clamps to and starts in, and where its saves land. `None` on the hosts whose system
+    /// dialogs answer the picks (desktop, web), which keeps the browser inert there.
+    pub app_files_dir: Option<std::path::PathBuf>,
     pub pick_open: Option<Box<dyn Fn() -> Option<String>>>,
     pub pick_save: Option<PickSave>,
     /// Native picture picker (PNG/JPEG), separate from workbook opening.

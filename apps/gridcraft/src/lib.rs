@@ -248,6 +248,14 @@ fn log_dir() -> Option<std::path::PathBuf> {
     }
 }
 
+/// The in-app browser's root: `Documents` under the app-private storage the activity resolved at
+/// launch (see `android_storage`). `None` when this launch resolved none — and the browser stays
+/// inert, exactly as on the desktop, whose system dialogs answer the picks.
+#[cfg(target_os = "android")]
+fn documents_dir() -> Option<std::path::PathBuf> {
+    ANDROID_STORAGE.get().and_then(|l| l.as_ref()).map(|l| l.documents.clone())
+}
+
 fn load_prefs(app: &mut SheetApp) {
     if !prefs_enabled() {
         return;
@@ -303,9 +311,10 @@ fn services() -> Services {
     #[cfg(target_os = "android")]
     {
         // arboard and rfd have no backend for the target: egui's text clipboard serves Copy and
-        // Paste, and the file pickers arrive with the in-app browser (a later part). The printers
-        // and `open_url` are desktop-only too (no system spooler, no system opener on a phone).
-        Services::default()
+        // Paste. The printers and `open_url` are desktop-only too (no system spooler, no system
+        // opener on a phone). The file pickers are served by the in-app browser over the app's
+        // private storage: `app_files_dir` is the root it clamps to and starts in.
+        Services { app_files_dir: documents_dir(), ..Services::default() }
     }
     #[cfg(not(target_os = "android"))]
     {
