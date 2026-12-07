@@ -58,6 +58,11 @@ if command -v iconutil >/dev/null; then
 else
   echo "warning: iconutil not found (macOS only); gridcraft.icns not regenerated" >&2
 fi
+# Android launcher mipmaps: the Rust command down-scales the committed 1024 px render into the
+# entry crate's res/ tree (five densities, Lanczos3). The outputs are committed like every icon,
+# so builds and packaging never need either tool.
+cargo run -q -p xtask --no-default-features -- mipmaps
+
 # The nightly channel's set: same artwork, deeper field; every frame rendered at its own size.
 python3 "$ROOT/packaging/nightly-icons.py"
 
