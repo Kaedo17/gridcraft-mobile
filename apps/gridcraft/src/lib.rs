@@ -353,8 +353,7 @@ fn record_background_settings(app: &SheetApp) {
 
 /// The settings the last frame recorded, for the background save.
 fn recorded_settings() -> Option<(gridcraft_ui_egui::UiState, gridcraft_engine::Prefs)> {
-    let Ok(recorded) = BACKGROUND_SETTINGS.lock() else { return None };
-    Some((*recorded).clone())
+    BACKGROUND_SETTINGS.lock().ok().and_then(|recorded| recorded.clone())
 }
 
 /// Save the recorded settings, from the thread that holds the background record — Android's UI
