@@ -16,7 +16,9 @@ crate-type = ["cdylib"]
 # (`#[unsafe(no_mangle)]`) trips rust's `unsafe_code` lint, which the workspace forbids — there is
 # no safe spelling of a required export symbol. It therefore sets the workspace's *clippy* lints
 # itself (every one of them) and leaves `unsafe_code` alone. The shared app it opens keeps the
-# workspace lints unchanged.
+# workspace lints unchanged. The one `unsafe` module, `src/android_access.rs` (the JNI bridge), is
+# the workspace's named exception in AGENTS.md's "This repository" section; see there for why the
+# raw JVM handles it holds have no safe spelling.
 [lints.clippy]
 cognitive_complexity = "deny"
 too_many_arguments = "deny"
