@@ -46,13 +46,44 @@ public class GridcraftActivity extends NativeActivity {
     @Override
     protected void onCreate(android.os.Bundle saved) {
         super.onCreate(saved);
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::answerBack);
-            // DIAGNOSTIC: the device's dumpsys shows no activity callback on the window dispatcher
-            // although this line runs; log that the registration ran, so a missing callback in the
-            // dump pins the gap on the system side, not in this class.
-            android.util.Log.i("GridCraft", "back callback registered on the window dispatcher");
+        registerBackCallback();
+    }
+
+    /** Registers the back callback on the window's dispatcher, once per dispatcher object.
+     *
+     *  DIAGNOSTIC AND FIX: on the device class this port is verified on (a Xiaomi at Android 17)
+     *  the callback registered here before the window attaches is not on the window dispatcher's
+     *  list afterwards (dumpsys shows only the system's own), and an injected Back key then reaches
+     *  neither this callback nor the legacy key path. Re-registering against the dispatcher the
+     *  window actually uses, once it is attached and focused, is the part that can stick; the
+     *  identity guard keeps a re-registered callback from being registered twice on one dispatcher.
+     *  The manifest's `enable_on_back_invoked_callback` asks for the platform back APIs too, but
+     *  cargo-apk 0.10 does not write the flag, so this registration is what answers Back. */
+    private void registerBackCallback() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        android.window.OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+        int id = System.identityHashCode(dispatcher);
+        if (id == backDispatcherId) {
+            return;
+        }
+        dispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::answerBack);
+        backDispatcherId = id;
+        android.util.Log.i("GridCraft", "back callback registered on dispatcher " + Integer.toHexString(id));
+    }
+
+    /** The dispatcher the back callback is registered on, 0 until it is. */
+    private int backDispatcherId = 0;
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // The window exists and is interactive only once it has focus; that is the first moment
+        // its dispatcher is the one Back goes through.
+        if (hasFocus) {
+            registerBackCallback();
         }
     }
 

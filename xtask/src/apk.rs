@@ -389,17 +389,10 @@ fn check_manifest(xml: &str) -> Result<(), String> {
              [package.metadata.android.application] in {ENTRY_MANIFEST}"
             .to_string());
     }
-    // Without the flag the window's back dispatcher carries no activity callback on the device
-    // class this port is verified on (Android 17): the registered OnBackInvokedCallback is ignored,
-    // and an injected Back key reaches neither it nor the legacy key path. See the entry crate's
-    // Cargo.toml for the same requirement on the source side.
-    if !xml.contains("enableOnBackInvokedCallback=\"true\"") {
-        return Err(format!(
-            "the built manifest does not opt into the platform back APIs (android:enableOnBackInvokedCallback=\"true\"), \
-             so the activity's OnBackInvokedCallback is ignored and Back answers nothing: set \
-             enable_on_back_invoked_callback = true under [package.metadata.android.application] in {ENTRY_MANIFEST}"
-        ));
-    }
+    // The platform-back opt-in is asked for in the entry crate's Cargo.toml
+    // (`enable_on_back_invoked_callback = true`), but cargo-apk 0.10 does not write the flag into
+    // the built manifest, so it is checked on the source side (check_glue) and the activity
+    // re-registers its callback against the window's own dispatcher once the window has focus.
     Ok(())
 }
 /// What must be true for Back to answer Escape: the manifest names the activity and says the APK
@@ -522,20 +515,20 @@ mod tests {
         assert!(toml.contains(&format!("name = \"{GLUE_ACTIVITY}\"")), "the activity must be {GLUE_ACTIVITY}, got:\n{toml}");
     }
 
-    /// The built manifest must carry the platform-back opt-in, and the built-manifest check must
-    /// refuse one without it: on the device class this port is verified on, a dispatcher without
-    /// the opt-in ignores the activity's registered callback and an injected Back answers nothing.
+    /// The entry crate must ask cargo-apk for the platform back APIs, and the built-manifest check
+    /// must still refuse a manifest that names no activity or claims no code: on the device class
+    /// this port is verified on, a window dispatcher without an opt-in ignores the activity's
+    /// registered callback, and the activity re-registers against the window's own dispatcher once
+    /// the window has focus because cargo-apk 0.10 does not write the flag itself.
     #[test]
-    fn the_built_manifest_must_opt_into_the_back_apis() {
+    fn the_entry_crate_asks_for_the_back_apis() {
         let toml = std::fs::read_to_string(crate::root().join(ENTRY_MANIFEST)).unwrap();
         assert!(toml.contains("enable_on_back_invoked_callback = true"), "the entry crate must ask cargo-apk for the flag, got:\n{toml}");
-        let with_flag = format!(
-            "<manifest package=\"p\"><application android:name=\"{GLUE_ACTIVITY}\" android:hasCode=\"true\" android:enableOnBackInvokedCallback=\"true\"/></manifest>"
-        );
-        check_manifest(&with_flag).expect("a manifest carrying the flag passes");
-        let without = with_flag.replace(" android:enableOnBackInvokedCallback=\"true\"", "");
-        let err = check_manifest(&without).expect_err("a manifest without the flag is refused");
-        assert!(err.contains("enableOnBackInvokedCallback"), "the refusal must name the missing flag, got: {err}");
+        let named_and_carries_code =
+            format!("<manifest package=\"p\"><application android:name=\"{GLUE_ACTIVITY}\" android:hasCode=\"true\"/></manifest>");
+        check_manifest(&named_and_carries_code).expect("a manifest naming the activity and carrying code passes");
+        let no_code = named_and_carries_code.replace("android:hasCode=\"true\"", "android:hasCode=\"false\"");
+        check_manifest(&no_code).expect_err("a manifest claiming no code is refused");
     }
 
     /// The glue answers Back by recording it and never finishes the activity, and it registers the
