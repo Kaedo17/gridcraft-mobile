@@ -1186,18 +1186,17 @@ mod background_save_tests {
     /// round trip changes.
     #[test]
     fn backgrounding_saves_what_the_last_frame_recorded() {
-        let dir = std::env::temp_dir().join(format!("gridcraft-background-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = tempfile::tempdir().expect("a writable temp directory");
+        let dir = dir.path();
         let mut app = SheetApp::new(Session::new(), Services::default());
         app.ui.ribbon_tab = "recorded-tab".into();
         app.session.prefs.user_name = "recorded-name".into();
         record_background_settings(&app);
         let (ui, prefs) = recorded_settings().expect("the frame's settings are recorded");
-        write_settings(&dir, &ui, &prefs);
+        write_settings(dir, &ui, &prefs);
         let saved_ui: gridcraft_ui_egui::UiState = serde_json::from_slice(&std::fs::read(dir.join("ui.json")).unwrap()).unwrap();
         let saved_prefs: gridcraft_engine::Prefs = serde_json::from_slice(&std::fs::read(dir.join("prefs.json")).unwrap()).unwrap();
         assert_eq!(saved_ui.ribbon_tab, "recorded-tab", "ui.json must hold the recorded tab");
         assert_eq!(saved_prefs.user_name, "recorded-name", "prefs.json must hold the recorded name");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
