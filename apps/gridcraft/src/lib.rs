@@ -17,14 +17,19 @@
 //! sample, no files to open. The NativeActivity entry point calls [`run_android`], which hands
 //! eframe the activity handle its event loop needs. rfd and arboard have no backend for the
 //! target, so the system file dialogs and the system clipboard beyond egui's text stay desktop
-//! only until the in-app browser lands (a later part); the print spooler is desktop-only too; and
-//! with no settings folder resolved yet (`HOME`/`XDG_CONFIG_HOME` are unset) preferences, logs
-//! and recovery stay off until a later part resolves the app-private storage the way the desktop
-//! resolves its settings folder.
+//! only until the in-app browser lands (a later part); the print spooler is desktop-only too.
+//! `HOME` and `XDG_CONFIG_HOME` are unset on the phone, so the settings folder, the log files and
+//! the browser's Documents folder hang off the app-private storage the activity resolves at launch
+//! (`android_storage`) — the Android answer to the desktop's `app_dirs`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+// Android's app-private storage: the activity's internal data directory split into the settings
+// folder, the log folder and the browser's Documents folder. Pure path logic, compiled on every
+// platform and unit-tested on the host; the desktop build never calls it, so it is dead code there.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod android_storage;
 // Android: the settings folder resolves through the MCP agents' folder and the nightly launch
-// profile, both desktop-only; the app-private storage arrives with a later part.
+// profile, both desktop-only.
 #[cfg(not(target_os = "android"))]
 mod app_dirs;
 #[cfg(target_os = "macos")]
@@ -145,6 +150,12 @@ impl eframe::App for App {
     }
 }
 
+/// Android's resolved app-private storage ([`android_storage::Layout`]); `None` until [`launch`]
+/// resolved it from the activity, and when the activity offers no internal data path. The desktop
+/// leaves the cell unset and reads the environment (`app_dirs`).
+#[cfg(target_os = "android")]
+static ANDROID_STORAGE: std::sync::OnceLock<Option<android_storage::Layout>> = std::sync::OnceLock::new();
+
 /// The settings folder: the validated nightly profile, else the platform's own folder
 /// (`app_dirs`). Every writer of user state goes through it.
 fn config_dir() -> Option<std::path::PathBuf> {
@@ -154,9 +165,9 @@ fn config_dir() -> Option<std::path::PathBuf> {
     }
     #[cfg(target_os = "android")]
     {
-        // The app-private storage the activity resolves arrives with a later part; until then
-        // the phone has no settings folder, so nothing persists (preferences, logs, recovery).
-        None
+        // The settings folder is `config` under the app-private storage the activity resolved at
+        // launch; `None` when this launch resolved none, and the app then keeps no settings.
+        ANDROID_STORAGE.get().and_then(|l| l.as_ref()).map(|l| l.config.clone())
     }
 }
 
@@ -231,8 +242,9 @@ fn log_dir() -> Option<std::path::PathBuf> {
     }
     #[cfg(target_os = "android")]
     {
-        // No settings folder until the app-private storage lands (see `config_dir`).
-        None
+        // `logs` in the settings folder, next to `ui.json` — the desktop's relation
+        // (`app_dirs::log_dir`), so the log file needs no further branch of its own.
+        ANDROID_STORAGE.get().and_then(|l| l.as_ref()).map(|l| l.config.join("logs"))
     }
 }
 
@@ -619,6 +631,21 @@ fn launch(#[cfg(target_os = "android")] android_app: Option<android_activity::An
             let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("gridcraft: {report}\n"));
         }
     }));
+    // Android: split the app-private storage once, before anything reads the settings folder —
+    // preferences, logs and the in-app browser's Documents folder all hang off the activity's
+    // internal data directory. The desktop keeps its environment resolution (`app_dirs`).
+    #[cfg(target_os = "android")]
+    {
+        let layout = android_app.as_ref().and_then(|app| app.internal_data_path().as_deref().map(android_storage::layout));
+        let _ = ANDROID_STORAGE.set(layout.clone());
+        match layout.as_ref() {
+            Some(l) => match android_storage::ensure(l) {
+                Ok(()) => log::info!("android storage: {}", l.base.display()),
+                Err(e) => log::warn!("android storage: {e}"),
+            },
+            None => log::warn!("no app-private storage: the activity has no internal data path"),
+        }
+    }
     let args: Vec<String> = arguments.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     let nightly = gridcraft_ui_egui::channel::current() == gridcraft_ui_egui::channel::Channel::NightlyV1;
     // The restart helper a self-update spawns: it finishes the swap and relaunches, then exits.
