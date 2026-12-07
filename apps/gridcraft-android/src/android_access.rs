@@ -26,6 +26,11 @@
 //! so the activity registers a callback and this notes it — binding that callback to this library is
 //! the part JNI's name lookup cannot do on its own. That is all it does with the workbook:
 //! GridCraft's own loop answers the recorded Back as Escape (`apps/gridcraft/src/lib.rs`).
+//!
+//! The same module also records Android's backgrounding (`backgrounded` below), which the
+//! activity's `onPause`/`onDestroy` call over JNI: a cached process gets no warning before Android
+//! kills it, and GridCraft's event loop runs no frames while the activity is paused, so the
+//! settings are saved here, on Android's thread, from the last frame's record.
 
 #![allow(unsafe_code)] // the named exception above: jni's raw JVM handles have no safe spelling
 
@@ -52,7 +57,32 @@ pub fn take_back() -> bool {
     BACK_REQUESTED.swap(false, Ordering::Relaxed)
 }
 
-/// Bind [`record_back`] to `GridcraftActivity.backInvoked()` on the activity's own class.
+/// Backgrounding, recorded by GridCraft's activity. Android gives a cached process no warning
+/// before it kills it, and GridCraft's event loop runs no frames while the activity is paused —
+/// winit's Android backend emits redraws only while the app is running — so the record alone
+/// would not reach the disk until the next foreground frame, which may never come. The native
+/// method below saves from the last frame's record on Android's own thread as well as noting it;
+/// [`take_backgrounded`] lets the app's loop save the live settings once more on its next frame.
+static BACKGROUND_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// The native half of `GridcraftActivity.backgrounded()`: record it, and save now — the loop
+/// thread runs no frames while the activity is paused, so the record alone would wait for a frame
+/// that may never come. Bound to the activity's class by [`register_back`] like Back's.
+extern "C" fn record_background(_env: JNIEnv<'static>, _class: JClass<'static>) {
+    BACKGROUND_REQUESTED.store(true, Ordering::Relaxed);
+    if !gridcraft::save_background() {
+        log::warn!("android access: backgrounding found no recorded settings; the app's loop saves on its next frame");
+    }
+}
+
+/// Take the recorded backgrounding: the app's loop saves the live settings once, so a save the UI
+/// thread could not make (no frame had completed) still happens.
+pub fn take_backgrounded() -> bool {
+    BACKGROUND_REQUESTED.swap(false, Ordering::Relaxed)
+}
+
+/// Bind the activity's native records — Back's ([`record_back`]) and backgrounding's
+/// ([`record_background`]) — to `GridcraftActivity`'s own class.
 ///
 /// JNI's usual name-based lookup cannot find this library's symbol: `NativeActivity` loads the
 /// library from framework code, so it lands in the framework's class-loader namespace while
@@ -68,13 +98,21 @@ pub fn take_back() -> bool {
 pub fn register_back(access: AndroidAccess) -> bool {
     let bound = access.with_env(|env| -> jni::errors::Result<bool> {
         let class = env.get_object_class(access.activity())?;
-        // The names are static strings the JVM copies, and `record_back` lives in this library for
-        // as long as the app does, so the registration stays valid until the activity is destroyed.
-        let methods = [jni::sys::JNINativeMethod {
-            name: b"backInvoked\0".as_ptr() as *mut c_char,
-            signature: b"()V\0".as_ptr() as *mut c_char,
-            fnPtr: record_back as *mut c_void,
-        }];
+        // The names are static strings the JVM copies, and the record functions live in this
+        // library for as long as the app does, so the registration stays valid until the
+        // activity is destroyed.
+        let methods = [
+            jni::sys::JNINativeMethod {
+                name: b"backInvoked\0".as_ptr() as *mut c_char,
+                signature: b"()V\0".as_ptr() as *mut c_char,
+                fnPtr: record_back as *mut c_void,
+            },
+            jni::sys::JNINativeMethod {
+                name: b"backgrounded\0".as_ptr() as *mut c_char,
+                signature: b"()V\0".as_ptr() as *mut c_char,
+                fnPtr: record_background as *mut c_void,
+            },
+        ];
         // SAFETY: `env` is the live environment of this attached thread, `class` is the activity's
         // own class, and the function table entry is the JVM's own — the pointers are valid for the
         // whole call, and the entries the JVM copies stay valid while the library is loaded.
@@ -89,7 +127,9 @@ pub fn register_back(access: AndroidAccess) -> bool {
         Ok(rc == 0)
     });
     if !bound.unwrap_or(false) {
-        log::warn!("android access: could not bind GridcraftActivity.backInvoked; Android answers Back itself and the activity leaves");
+        log::warn!(
+            "android access: could not bind GridcraftActivity's native records; Android answers Back itself, the activity leaves, and backgrounding is not saved"
+        );
     }
     bound.unwrap_or(false)
 }

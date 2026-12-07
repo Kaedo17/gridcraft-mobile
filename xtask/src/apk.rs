@@ -31,6 +31,11 @@ pub const BACK_RECORD: &str = "backInvoked";
 /// The API 33 registration Android's back dispatcher needs: without it Android answers Back itself
 /// and finishes the activity before the app ever sees the gesture.
 pub const BACK_CALLBACK: &str = "registerOnBackInvokedCallback";
+/// Android's backgrounding, as the glue records it: the activity's `onPause` and `onDestroy` call
+/// this, so the settings reach the disk before Android kills a cached process — GridCraft's event
+/// loop runs no frames while the activity is paused, so a record the loop answers would arrive
+/// too late.
+pub const BACKGROUND_RECORD: &str = "backgrounded";
 /// How the record crosses the Java/Rust boundary: JNI's name lookup cannot find this crate's symbol
 /// from the app's class loader (the library is loaded by framework code), so the method must be
 /// registered against the activity's own class — when the lookup fails the callback throws
@@ -519,6 +524,29 @@ mod tests {
     fn the_glue_catches_an_unbound_back_record() {
         let java = std::fs::read_to_string(crate::root().join(JAVA_SRC).join("ai/storyteller/gridcraft/GridcraftActivity.java")).unwrap();
         assert!(java.contains("catch ("), "an unbound backInvoked must be caught, not left to crash the activity");
+    }
+
+    /// The glue must save on backgrounding, on both lifecycle hooks: a cached process gets no
+    /// warning before Android kills it, and the event loop runs no frames while the activity is
+    /// paused, so the settings must reach the disk from the activity itself. Fails while the Java
+    /// holds no lifecycle hook or records nothing.
+    #[test]
+    fn the_glue_saves_on_backgrounding() {
+        let java = std::fs::read_to_string(crate::root().join(JAVA_SRC).join("ai/storyteller/gridcraft/GridcraftActivity.java")).unwrap();
+        assert!(java.contains("onPause"), "the glue must save when the activity pauses");
+        assert!(java.contains("onDestroy"), "the glue must save when the activity is destroyed");
+        assert!(java.contains(BACKGROUND_RECORD), "both hooks must record backgrounding as {BACKGROUND_RECORD}");
+    }
+
+    /// The background record must be bound over JNI like Back's, and the save must happen when the
+    /// record arrives — on Android's thread — because the loop runs no frames while the activity is
+    /// paused. Fails while the JNI only records.
+    #[test]
+    fn the_background_record_is_bound_and_saved_on_arrival() {
+        let jni = std::fs::read_to_string(crate::root().join(ENTRY_JNI_SRC)).unwrap();
+        assert!(jni.contains(BACKGROUND_RECORD), "the JNI must bind {BACKGROUND_RECORD}");
+        assert!(jni.contains(BACK_BINDING), "the record must be bound with {BACK_BINDING}, got:\n{jni}");
+        assert!(jni.contains("save_background"), "the record must save when it arrives, not wait for a frame");
     }
 
     /// The record must be bound to the activity's class over JNI, and bound before the loop starts.

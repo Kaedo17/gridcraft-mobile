@@ -49,7 +49,13 @@ pub fn android_main(app: android_activity::AndroidApp) {
     // consumes it and notes it here; the app answers Escape, which dismisses a dialog, a menu or a
     // cancellation, and the activity stays foreground. Home still leaves.
     let back = std::sync::Arc::new(android_access::take_back as fn() -> bool);
-    if let Err(e) = gridcraft::run_android(app, shared, Some(back)) {
+    // Android's backgrounding, recorded by the activity's `onPause`/`onDestroy`
+    // (`android_access::record_background` over JNI): a cached process gets no warning before
+    // Android kills it and the event loop runs no frames while the activity is paused, so the
+    // native call saves the settings from the last frame's record on Android's own thread; the
+    // app's loop saves the live settings once more on its next frame.
+    let background = std::sync::Arc::new(android_access::take_backgrounded as fn() -> bool);
+    if let Err(e) = gridcraft::run_android(app, shared, Some(back), Some(background)) {
         log::error!("gridcraft exited with an error: {e}");
     }
 }

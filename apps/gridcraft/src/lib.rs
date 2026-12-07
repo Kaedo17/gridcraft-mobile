@@ -75,7 +75,7 @@ use serde_json::json;
 /// How often an idle Android app re-arms a repaint, so the records the activity hands over (Back,
 /// backgrounding) are answered within a bounded time instead of waiting for the next input:
 /// winit's Android backend wakes the loop only for its own events, and a Back press produces none
-/// ΓÇö the activity consumes it ΓÇö so without this an idle app answers a Back only when the next
+/// — the activity consumes it — so without this an idle app answers a Back only when the next
 /// touch, key or IME event happens to run a frame. 200 ms keeps the answer perceptually immediate
 /// (worst case a fifth of a second, half that on average) at the cost of one idle egui pass five
 /// times a second, which renders the frame the screen already shows; the same repaint timer is
@@ -100,6 +100,10 @@ struct App {
     /// Android's Back, recorded by the activity's back callback (see [`BackPoll`]).
     #[cfg(target_os = "android")]
     back: Option<BackPoll>,
+    /// Android's backgrounding, recorded by the activity's `onPause`/`onDestroy` (see
+    /// [`BackgroundPoll`]).
+    #[cfg(target_os = "android")]
+    background: Option<BackgroundPoll>,
 }
 
 impl eframe::App for App {
@@ -115,7 +119,7 @@ impl eframe::App for App {
             apple_events::poll(&self.apple_events, &mut self.app, ctx);
         }
         // Android: keep frames coming while the app sits idle, so the activity's records (Back,
-        // backgrounding) are answered without waiting for the next touch ΓÇö see BACK_POLL_INTERVAL.
+        // backgrounding) are answered without waiting for the next touch — see BACK_POLL_INTERVAL.
         #[cfg(target_os = "android")]
         ctx.request_repaint_after(BACK_POLL_INTERVAL);
         // While input an agent sent is being applied, the passes run with the agent folders.
@@ -125,6 +129,14 @@ impl eframe::App for App {
             windows.logic(app, ctx);
             app.close_path(ctx);
         });
+        // Android: the background record, answered like Back's — the settings the live app holds
+        // are saved once more. Android's own thread already saved them from the last frame's
+        // record when the activity paused (see `save_background`); this covers the backgrounding
+        // that found nothing recorded (no frame had completed) or a save that failed.
+        #[cfg(target_os = "android")]
+        if self.background.as_ref().is_some_and(|background| background()) {
+            save_prefs(&self.app);
+        }
     }
     /// Forwards raw input to the shared app, then opens every non-empty dropped file path as a workbook.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -157,6 +169,10 @@ impl eframe::App for App {
         gridcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
         let windows = &mut self.windows;
         self.app.with_agent_input(|app| windows.show(app, ui));
+        // Record this frame's settings for the background save — at the end of the frame, so the
+        // record holds everything this frame changed before Android's `onPause` can arrive (see
+        // `save_background`). Every host records; only Android's lifecycle reads the record.
+        record_background_settings(&self.app);
     }
     fn on_exit(&mut self) {
         // Android has no system print spooler to flush (`print` is desktop-only).
@@ -315,16 +331,65 @@ fn load_prefs(app: &mut SheetApp) {
     }
 }
 
+/// The settings the last frame recorded, for Android's background save (see [`save_background`]).
+/// Recorded on every host ([`App::ui`]); only Android's lifecycle reads it, and the record costs
+/// two small clones a frame.
+static BACKGROUND_SETTINGS: std::sync::Mutex<Option<(gridcraft_ui_egui::UiState, gridcraft_engine::Prefs)>> = std::sync::Mutex::new(None);
+
+/// Guards the two settings files against their two writers on Android: the loop thread's
+/// [`save_prefs`] and Android's UI thread's background save, which can overlap when backgrounding
+/// interrupts a close. Held across both writes, so neither interleaves a half-written file.
+#[cfg(target_os = "android")]
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Record this frame's settings for the background save (see [`BACKGROUND_SETTINGS`]). Called at
+/// the end of every frame, so the record holds everything the frame changed — a settings change
+/// made in `ui` (a theme tap, a recent file) is recorded before Android's `onPause` can arrive.
+fn record_background_settings(app: &SheetApp) {
+    if let Ok(mut recorded) = BACKGROUND_SETTINGS.lock() {
+        *recorded = Some((app.ui.clone(), app.session.prefs.clone()));
+    }
+}
+
+/// The settings the last frame recorded, for the background save.
+fn recorded_settings() -> Option<(gridcraft_ui_egui::UiState, gridcraft_engine::Prefs)> {
+    let Ok(recorded) = BACKGROUND_SETTINGS.lock() else { return None };
+    Some((*recorded).clone())
+}
+
+/// Save the recorded settings, from the thread that holds the background record — Android's UI
+/// thread, on the activity's `onPause`/`onDestroy`, where the event loop runs no frames (winit's
+/// Android backend emits redraws only while the activity is running). Writes the same files
+/// [`save_prefs`] writes; `false` when nothing is recorded yet (no frame has completed) or the
+/// settings folder is unknown, and the app's loop then saves the live settings on its next frame.
+pub fn save_background() -> bool {
+    if !prefs_enabled() {
+        return false;
+    }
+    let Some(dir) = config_dir() else { return false };
+    let Some((ui, prefs)) = recorded_settings() else { return false };
+    let _ = std::fs::create_dir_all(&dir);
+    write_settings(&dir, &ui, &prefs);
+    true
+}
+
 fn save_prefs(app: &SheetApp) {
     if !prefs_enabled() {
         return;
     }
     let Some(dir) = config_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
-    if let Ok(b) = serde_json::to_vec_pretty(&app.ui) {
+    write_settings(&dir, &app.ui, &app.session.prefs);
+}
+
+/// Write the two settings files, the ones [`save_prefs`] and [`save_background`] share.
+fn write_settings(dir: &std::path::Path, ui: &gridcraft_ui_egui::UiState, prefs: &gridcraft_engine::Prefs) {
+    #[cfg(target_os = "android")]
+    let _write = SETTINGS_WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Ok(b) = serde_json::to_vec_pretty(ui) {
         let _ = std::fs::write(dir.join("ui.json"), b);
     }
-    if let Ok(b) = serde_json::to_vec_pretty(&app.session.prefs) {
+    if let Ok(b) = serde_json::to_vec_pretty(prefs) {
         let _ = std::fs::write(dir.join("prefs.json"), b);
     }
 }
@@ -607,7 +672,7 @@ fn nightly_control_refused(nightly: bool, args: &[String]) -> bool {
 pub fn run() -> eframe::Result<()> {
     #[cfg(target_os = "android")]
     {
-        launch(None, None, None)
+        launch(None, None, None, None)
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -617,10 +682,16 @@ pub fn run() -> eframe::Result<()> {
 
 /// Android's entry: like [`run`], but with the activity's handle, which eframe's event loop
 /// cannot be created without — leaving it out ends the activity as soon as it starts. `access`
-/// answers and asks Android's "All files access" grant; `back` reports the activity's Back.
+/// answers and asks Android's "All files access" grant; `back` reports the activity's Back;
+/// `background` reports the activity's backgrounding.
 #[cfg(target_os = "android")]
-pub fn run_android(android_app: android_activity::AndroidApp, access: Option<SharedStorageAccess>, back: Option<BackPoll>) -> eframe::Result<()> {
-    launch(Some(android_app), access, back)
+pub fn run_android(
+    android_app: android_activity::AndroidApp,
+    access: Option<SharedStorageAccess>,
+    back: Option<BackPoll>,
+    background: Option<BackgroundPoll>,
+) -> eframe::Result<()> {
+    launch(Some(android_app), access, back, background)
 }
 
 /// Android's "All files access" answer and ask, as plain closures handed to the app by the entry
@@ -643,6 +714,16 @@ pub struct SharedStorageAccess {
 #[cfg(target_os = "android")]
 pub type BackPoll = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Whether the activity has been backgrounded since the last pass, as a plain closure handed to
+/// the app by the entry crate's JNI (`apps/gridcraft-android/src/android_access.rs`), the same
+/// shape as [`BackPoll`]. The activity's `onPause`/`onDestroy` record it; Android's own thread
+/// saves the settings from the last frame's record at that moment — the event loop runs no frames
+/// while the activity is paused (see [`save_background`]) — and this poll re-saves the live
+/// settings on the next frame, covering a backgrounding that found nothing recorded. `None` on
+/// desktop, where backgrounding is not a thing a window gets.
+#[cfg(target_os = "android")]
+pub type BackgroundPoll = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// Shared startup; `android_app` is the NativeActivity handle eframe needs on Android. Parses the
 /// command line (desktop), installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents, starts the control server when asked, and runs the eframe
@@ -651,6 +732,7 @@ fn launch(
     #[cfg(target_os = "android")] android_app: Option<android_activity::AndroidApp>,
     #[cfg(target_os = "android")] access: Option<SharedStorageAccess>,
     #[cfg(target_os = "android")] back: Option<BackPoll>,
+    #[cfg(target_os = "android")] background: Option<BackgroundPoll>,
 ) -> eframe::Result<()> {
     // A confined launcher run (`gridcraft_sandbox::launch_command`, which a Python cell starts from
     // this same executable) comes before everything else: it opens no window, writes no log, and
@@ -943,6 +1025,8 @@ fn launch(
                     nightly_notice_shown,
                     #[cfg(target_os = "android")]
                     back: back.clone(),
+                    #[cfg(target_os = "android")]
+                    background: background.clone(),
                 }))
             }),
         )
@@ -1089,5 +1173,32 @@ mod launch_separator_tests {
         assert!(!refusal_dialog(BuildFlavor::NightlyV1, true, true), "macOS has no run loop yet: the modal would hang");
         assert!(!refusal_dialog(BuildFlavor::NightlyV1, false, false), "a headless session has no box");
         assert!(!refusal_dialog(BuildFlavor::Stable, true, false), "only a nightly refusal explains itself in a box");
+    }
+}
+
+#[cfg(test)]
+mod background_save_tests {
+    use super::*;
+
+    /// Backgrounding must write the same two files the exit save writes, holding what the last
+    /// frame recorded: a cached process gets no warning before Android kills it, and the event
+    /// loop runs no frames while the activity is paused, so the disk save happens on Android's
+    /// thread from this record. Fails if the record drops a field, a file goes missing, or the
+    /// round trip changes.
+    #[test]
+    fn backgrounding_saves_what_the_last_frame_recorded() {
+        let dir = std::env::temp_dir().join(format!("gridcraft-background-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app = SheetApp::new(Session::new(), Services::default());
+        app.ui.ribbon_tab = "recorded-tab".into();
+        app.session.prefs.user_name = "recorded-name".into();
+        record_background_settings(&app);
+        let (ui, prefs) = recorded_settings().expect("the frame's settings are recorded");
+        write_settings(&dir, &ui, &prefs);
+        let saved_ui: gridcraft_ui_egui::UiState = serde_json::from_slice(&std::fs::read(dir.join("ui.json")).unwrap()).unwrap();
+        let saved_prefs: gridcraft_engine::Prefs = serde_json::from_slice(&std::fs::read(dir.join("prefs.json")).unwrap()).unwrap();
+        assert_eq!(saved_ui.ribbon_tab, "recorded-tab", "ui.json must hold the recorded tab");
+        assert_eq!(saved_prefs.user_name, "recorded-name", "prefs.json must hold the recorded name");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
