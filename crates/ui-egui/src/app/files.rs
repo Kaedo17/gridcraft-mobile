@@ -120,7 +120,7 @@ impl SheetApp {
     {
         let Some(root) = self.services.app_files_dir.clone() else { return };
         let roots = android_file::Roots { app: root, shared: None };
-        let start = self.browser_start(&roots);
+        let start = self.start_browser(&roots);
         let (rx, browser) = android_file::open_browser(request, start, roots);
         self.file_browser.rx = Some(rx);
         self.file_browser.open = Some(browser);
@@ -129,7 +129,7 @@ impl SheetApp {
 
     /// Where the browser opens: the folder it showed last, else the folder the current workbook
     /// lives in, else the app's Documents folder — each only while it exists.
-    fn browser_start(&self, roots: &android_file::Roots) -> PathBuf {
+    fn start_browser(&self, roots: &android_file::Roots) -> PathBuf {
         self.file_browser
             .last_dir
             .clone()
