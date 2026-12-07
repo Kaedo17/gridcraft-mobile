@@ -29,6 +29,11 @@ chrono = { workspace = true }
 # Icon + VERSIONINFO for gridcraft.exe; build.rs only uses it when the target is Windows.
 winresource = "0.1"
 
+[dev-dependencies]
+# The android_storage tests build their fake app-private roots here; the same version the engine's
+# io tests pin, already in Cargo.lock.
+tempfile = "3.27"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Retain X11 fallback; draw Wayland client-side controls without bundled title fonts.
 winit = { version = "0.30", default-features = false, features = ["x11", "wayland-csd-adwaita-notitle"] }
