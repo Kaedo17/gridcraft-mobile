@@ -707,6 +707,16 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "Helle rote Füllung",
         "Red Text" => "Roter Text",
         "Red Border" => "Roter Rahmen",
+        "Up one level" => "Eine Ebene höher",
+        "Home folder" => "Startordner",
+        "No items to show." => "Keine Einträge zum Anzeigen.",
+        "Cancel" => "Abbrechen",
+        "Export PDF" => "PDF exportieren",
+        "Insert Picture" => "Bild einfügen",
+        "{name} was not found." => "{name} wurde nicht gefunden.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} existiert bereits. Wählen Sie {ok} erneut, um es zu ersetzen.",
+        "This folder cannot be read: {error}" => "Dieser Ordner kann nicht gelesen werden: {error}",
+        "Showing the first {count} items." => "Die ersten {count} Einträge werden angezeigt.",
         _ => return None,
     })
 }

@@ -1241,6 +1241,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Formula" => "Формула",
         "More Rules…" => "Другие правила…",
         // Conditional formatting: the formatting presets the rule editor offers.
+        "Up one level" => "На уровень выше",
+        "Home folder" => "Домашняя папка",
+        "No items to show." => "Нет элементов для отображения.",
+        "Export PDF" => "Экспорт в PDF",
+        "Insert Picture" => "Вставить рисунок",
+        "{name} was not found." => "{name} не найден.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} уже существует. Выберите {ok} ещё раз, чтобы заменить его.",
+        "This folder cannot be read: {error}" => "Не удалось прочитать эту папку: {error}",
+        "Showing the first {count} items." => "Показаны первые {count} элементов.",
         _ => return None,
     })
 }

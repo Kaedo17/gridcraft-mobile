@@ -1192,6 +1192,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Percentile" => "Percentil",
         "Formula" => "Fórmula",
         "More Rules…" => "Mais Regras…",
+        "Up one level" => "Um nível acima",
+        "Home folder" => "Pasta inicial",
+        "No items to show." => "Nenhum item para mostrar.",
+        "Export PDF" => "Exportar PDF",
+        "Insert Picture" => "Inserir imagem",
+        "{name} was not found." => "{name} não foi encontrado.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} já existe. Escolha {ok} novamente para substituí-lo.",
+        "This folder cannot be read: {error}" => "Esta pasta não pode ser lida: {error}",
+        "Showing the first {count} items." => "Mostrando os primeiros {count} itens.",
         _ => return None,
     })
 }

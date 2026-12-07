@@ -1172,6 +1172,15 @@ pub(super) const DIALOGS: &[(&str, &str)] = &[
     ("Percentile", "パーセンタイル"),
     ("Formula", "数式"),
     ("More Rules…", "その他のルール…"),
+    ("Up one level", "上の階層へ"),
+    ("Home folder", "ホームフォルダ"),
+    ("No items to show.", "表示する項目はありません。"),
+    ("Export PDF", "PDF としてエクスポート"),
+    ("Insert Picture", "画像を挿入"),
+    ("{name} was not found.", "{name} が見つかりませんでした。"),
+    ("{name} already exists. Choose {ok} again to replace it.", "{name} は既に存在します。置き換えるにはもう一度 {ok} を選んでください。"),
+    ("This folder cannot be read: {error}", "このフォルダを読み込めません：{error}"),
+    ("Showing the first {count} items.", "最初の {count} 件を表示しています。"),
 ];
 
 /// Labels of the ribbon menus, pop-ups and palettes that the reference catalog does not cover (the

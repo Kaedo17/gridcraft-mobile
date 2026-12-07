@@ -782,6 +782,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "Světle červená výplň",
         "Red Text" => "Červený text",
         "Red Border" => "Červený rámeček",
+        "Up one level" => "O úroveň výš",
+        "Home folder" => "Domovská složka",
+        "No items to show." => "Žádné položky k zobrazení.",
+        "Export PDF" => "Exportovat PDF",
+        "Insert Picture" => "Vložit obrázek",
+        "{name} was not found." => "{name} nebyl nalezen.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} již existuje. Zvolte znovu {ok} a nahraďte jej.",
+        "This folder cannot be read: {error}" => "Tuto složku nelze přečíst: {error}",
+        "Showing the first {count} items." => "Zobrazují se první {count} položek.",
         _ => return None,
     })
 }

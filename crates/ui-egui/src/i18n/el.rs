@@ -1182,6 +1182,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Percentile" => "Εκατοστημόριο",
         "Formula" => "Τύπος",
         "More Rules…" => "Περισσότεροι κανόνες…",
+        "Up one level" => "Ένα επίπεδο πάνω",
+        "Home folder" => "Αρχικός φάκελος",
+        "No items to show." => "Δεν υπάρχουν στοιχεία προς εμφάνιση.",
+        "Export PDF" => "Εξαγωγή σε PDF",
+        "Insert Picture" => "Εισαγωγή εικόνας",
+        "{name} was not found." => "Δεν βρέθηκε το {name}.",
+        "{name} already exists. Choose {ok} again to replace it." => "Το {name} υπάρχει ήδη. Επιλέξτε ξανά {ok} για να το αντικαταστήσετε.",
+        "This folder cannot be read: {error}" => "Δεν είναι δυνατή η ανάγνωση αυτού του φακέλου: {error}",
+        "Showing the first {count} items." => "Εμφανίζονται τα πρώτα {count} στοιχεία.",
         _ => return None,
     })
 }

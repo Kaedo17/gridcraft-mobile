@@ -1178,6 +1178,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Percentile" => "Перцентиль",
         "Formula" => "Формула",
         "More Rules…" => "Більше правил…",
+        "Up one level" => "На рівень вище",
+        "Home folder" => "Домашня папка",
+        "No items to show." => "Немає елементів для відображення.",
+        "Export PDF" => "Експорт у PDF",
+        "Insert Picture" => "Вставити малюнок",
+        "{name} was not found." => "{name} не знайдено.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} уже існує. Виберіть {ok} ще раз, щоб замінити його.",
+        "This folder cannot be read: {error}" => "Не вдалося прочитати цю папку: {error}",
+        "Showing the first {count} items." => "Показано перші {count} елементів.",
         _ => return None,
     })
 }

@@ -636,6 +636,16 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "Açık Kırmızı Dolgu",
         "Red Text" => "Kırmızı Metin",
         "Red Border" => "Kırmızı Kenarlık",
+        "Up one level" => "Bir üst seviye",
+        "Home folder" => "Ana klasör",
+        "No items to show." => "Gösterilecek öge yok.",
+        "Cancel" => "İptal",
+        "Export PDF" => "PDF olarak dışa aktar",
+        "Insert Picture" => "Resim ekle",
+        "{name} was not found." => "{name} bulunamadı.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} zaten var. Değiştirmek için {ok} seçeneğini yeniden seçin.",
+        "This folder cannot be read: {error}" => "Bu klasör okunamıyor: {error}",
+        "Showing the first {count} items." => "İlk {count} öge gösteriliyor.",
         _ => return None,
     })
 }

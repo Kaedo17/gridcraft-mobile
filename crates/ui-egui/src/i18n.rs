@@ -595,6 +595,37 @@ mod tests {
         }
     }
 
+    /// The built-in file browser's own strings have a row in every catalog (no silent English
+    /// fallback): a browser opening inside a translated interface must not show untranslated
+    /// sentences, and the note templates keep their placeholders.
+    #[test]
+    fn file_browser_strings_are_translated_in_every_catalog() {
+        let keys = [
+            "Up one level",
+            "Home folder",
+            "No items to show.",
+            "File name",
+            "Cancel",
+            "Export PDF",
+            "Insert Picture",
+            "{name} was not found.",
+            "{name} already exists. Choose {ok} again to replace it.",
+            "This folder cannot be read: {error}",
+            "Showing the first {count} items.",
+        ];
+        let placeholders =
+            |s: &str| s.split('{').skip(1).filter_map(|rest| rest.split_once('}').map(|(name, _)| name.to_string())).collect::<Vec<_>>();
+        for key in keys {
+            assert_eq!(Language::En.tr(key), key);
+            for language in Language::ALL.into_iter().filter(|l| *l != Language::En) {
+                let code = language.code();
+                let shown = language.translated(key).unwrap_or_else(|| panic!("{code}: no row for {key:?}"));
+                assert!(!shown.trim().is_empty() && !shown.contains('\n') && !shown.contains('|'), "{code}: bad translation of {key:?}: {shown:?}");
+                assert_eq!(placeholders(shown), placeholders(key), "{code}: placeholder of {key:?}: {shown:?}");
+            }
+        }
+    }
+
     /// The fill-handle menus (the right-drag menu and the Auto Fill Options button) and the
     /// Home › Fill menu have a row in every catalog, with no silent English fallback (#4458).
     #[test]

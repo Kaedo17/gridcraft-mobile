@@ -1372,6 +1372,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Formula" => "Công thức",
         "More Rules…" => "Thêm quy tắc…",
         // Conditional formatting: the formatting presets the rule editor offers.
+        "Up one level" => "Lên một cấp",
+        "Home folder" => "Thư mục gốc",
+        "No items to show." => "Không có mục nào để hiển thị.",
+        "Export PDF" => "Xuất PDF",
+        "Insert Picture" => "Chèn ảnh",
+        "{name} was not found." => "Không tìm thấy {name}.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} đã tồn tại. Chọn {ok} một lần nữa để thay thế.",
+        "This folder cannot be read: {error}" => "Không đọc được thư mục này: {error}",
+        "Showing the first {count} items." => "Đang hiển thị {count} mục đầu tiên.",
         _ => return None,
     })
 }

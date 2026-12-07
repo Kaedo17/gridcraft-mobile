@@ -1174,6 +1174,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Percentile" => "Percentyl",
         "Formula" => "Formuła",
         "More Rules…" => "Więcej reguł…",
+        "Up one level" => "O poziom wyżej",
+        "Home folder" => "Katalog główny",
+        "No items to show." => "Brak elementów do wyświetlenia.",
+        "Export PDF" => "Eksportuj PDF",
+        "Insert Picture" => "Wstaw obraz",
+        "{name} was not found." => "Nie znaleziono {name}.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} już istnieje. Wybierz {ok} ponownie, aby go zastąpić.",
+        "This folder cannot be read: {error}" => "Nie można odczytać tego katalogu: {error}",
+        "Showing the first {count} items." => "Wyświetlanych jest pierwszych {count} elementów.",
         _ => return None,
     })
 }

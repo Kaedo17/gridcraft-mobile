@@ -1236,6 +1236,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Percentile" => "Percentilă",
         "Formula" => "Formulă",
         "More Rules…" => "Mai multe reguli…",
+        "Up one level" => "Un nivel sus",
+        "Home folder" => "Dosar principal",
+        "No items to show." => "Nu există elemente de afișat.",
+        "Export PDF" => "Exportă PDF",
+        "Insert Picture" => "Inserează imagine",
+        "{name} was not found." => "{name} nu a fost găsit.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} există deja. Alegeți din nou {ok} pentru a-l înlocui.",
+        "This folder cannot be read: {error}" => "Acest dosar nu poate fi citit: {error}",
+        "Showing the first {count} items." => "Se afișează cele dintâi {count} elemente.",
         _ => return None,
     })
 }

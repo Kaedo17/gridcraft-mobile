@@ -745,6 +745,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "Lichte rode opvulling",
         "Red Text" => "Rode tekst",
         "Red Border" => "Rode rand",
+        "Up one level" => "Een niveau omhoog",
+        "Home folder" => "Initiële map",
+        "No items to show." => "Geen items om te tonen.",
+        "Export PDF" => "PDF exporteren",
+        "Insert Picture" => "Afbeelding invoegen",
+        "{name} was not found." => "{name} is niet gevonden.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} bestaat al. Kies {ok} opnieuw om het te vervangen.",
+        "This folder cannot be read: {error}" => "Deze map kan niet worden gelezen: {error}",
+        "Showing the first {count} items." => "De eerste {count} items worden getoond.",
         _ => return None,
     })
 }

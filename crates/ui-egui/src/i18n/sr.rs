@@ -666,6 +666,16 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "Svetlo crvena ispuna",
         "Red Text" => "Crveni tekst",
         "Red Border" => "Crveni okvir",
+        "Up one level" => "Nivo iznad",
+        "Home folder" => "Početni folder",
+        "No items to show." => "Nema stavki za prikaz.",
+        "Cancel" => "Otkaži",
+        "Export PDF" => "Izvezi PDF",
+        "Insert Picture" => "Ubaci sliku",
+        "{name} was not found." => "{name} nije pronađen.",
+        "{name} already exists. Choose {ok} again to replace it." => "{name} već postoji. Izaberite {ok} ponovo da biste ga zamenili.",
+        "This folder cannot be read: {error}" => "Ovaj folder nije moguće pročitati: {error}",
+        "Showing the first {count} items." => "Prikazuje se prvih {count} stavki.",
         _ => return None,
     })
 }

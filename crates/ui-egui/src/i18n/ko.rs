@@ -673,6 +673,16 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Light Red Fill" => "연한 빨강 채우기",
         "Red Text" => "빨강 텍스트",
         "Red Border" => "빨강 테두리",
+        "Up one level" => "한 단계 위",
+        "Home folder" => "홈 폴더",
+        "No items to show." => "표시할 항목이 없습니다.",
+        "Cancel" => "취소",
+        "Export PDF" => "PDF로 내보내기",
+        "Insert Picture" => "그림 삽입",
+        "{name} was not found." => "{name}을(를) 찾을 수 없습니다.",
+        "{name} already exists. Choose {ok} again to replace it." => "이미 {name}이(가) 있습니다. 교체하려면 {ok}을(를) 다시 선택하세요.",
+        "This folder cannot be read: {error}" => "이 폴더를 읽을 수 없습니다: {error}",
+        "Showing the first {count} items." => "첫 {count}개 항목을 표시합니다.",
         _ => return None,
     })
 }
