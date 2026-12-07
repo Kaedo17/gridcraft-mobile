@@ -669,6 +669,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Nivo iznad",
         "Home folder" => "Početni folder",
         "No items to show." => "Nema stavki za prikaz.",
+        "File name" => "Naziv fajla",
         "Cancel" => "Otkaži",
         "Export PDF" => "Izvezi PDF",
         "Insert Picture" => "Ubaci sliku",
@@ -676,6 +677,11 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "{name} already exists. Choose {ok} again to replace it." => "{name} već postoji. Izaberite {ok} ponovo da biste ga zamenili.",
         "This folder cannot be read: {error}" => "Ovaj folder nije moguće pročitati: {error}",
         "Showing the first {count} items." => "Prikazuje se prvih {count} stavki.",
+        "App files" => "Fajlovi aplikacije",
+        "Shared storage" => "Deljena memorija",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Da biste pregledali deljenu memoriju, dozvolite GridCraft pristup svim fajlovima u Android podešavanjima, a zatim ponovo izaberite Deljena memorija."
+        }
         _ => return None,
     })
 }

@@ -1375,12 +1375,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Lên một cấp",
         "Home folder" => "Thư mục gốc",
         "No items to show." => "Không có mục nào để hiển thị.",
+        "File name" => "Tên tệp",
         "Export PDF" => "Xuất PDF",
         "Insert Picture" => "Chèn ảnh",
         "{name} was not found." => "Không tìm thấy {name}.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} đã tồn tại. Chọn {ok} một lần nữa để thay thế.",
         "This folder cannot be read: {error}" => "Không đọc được thư mục này: {error}",
         "Showing the first {count} items." => "Đang hiển thị {count} mục đầu tiên.",
+        "App files" => "Tệp ứng dụng",
+        "Shared storage" => "Bộ nhớ chia sẻ",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Để duyệt bộ nhớ chia sẻ, hãy cho phép GridCraft truy cập tất cả tệp trong cài đặt Android, sau đó chọn Bộ nhớ chia sẻ một lần nữa."
+        }
         _ => return None,
     })
 }

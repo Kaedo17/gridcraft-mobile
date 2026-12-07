@@ -676,6 +676,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "한 단계 위",
         "Home folder" => "홈 폴더",
         "No items to show." => "표시할 항목이 없습니다.",
+        "File name" => "파일 이름",
         "Cancel" => "취소",
         "Export PDF" => "PDF로 내보내기",
         "Insert Picture" => "그림 삽입",
@@ -683,6 +684,11 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "{name} already exists. Choose {ok} again to replace it." => "이미 {name}이(가) 있습니다. 교체하려면 {ok}을(를) 다시 선택하세요.",
         "This folder cannot be read: {error}" => "이 폴더를 읽을 수 없습니다: {error}",
         "Showing the first {count} items." => "첫 {count}개 항목을 표시합니다.",
+        "App files" => "앱 파일",
+        "Shared storage" => "공유 저장소",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "공유 저장소를 찾아보려면 Android 설정에서 GridCraft에 모든 파일 접근을 허용한 다음 공유 저장소를 다시 선택하세요."
+        }
         _ => return None,
     })
 }

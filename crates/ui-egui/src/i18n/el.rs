@@ -1185,12 +1185,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Ένα επίπεδο πάνω",
         "Home folder" => "Αρχικός φάκελος",
         "No items to show." => "Δεν υπάρχουν στοιχεία προς εμφάνιση.",
+        "File name" => "Όνομα αρχείου",
         "Export PDF" => "Εξαγωγή σε PDF",
         "Insert Picture" => "Εισαγωγή εικόνας",
         "{name} was not found." => "Δεν βρέθηκε το {name}.",
         "{name} already exists. Choose {ok} again to replace it." => "Το {name} υπάρχει ήδη. Επιλέξτε ξανά {ok} για να το αντικαταστήσετε.",
         "This folder cannot be read: {error}" => "Δεν είναι δυνατή η ανάγνωση αυτού του φακέλου: {error}",
         "Showing the first {count} items." => "Εμφανίζονται τα πρώτα {count} στοιχεία.",
+        "App files" => "Αρχεία της εφαρμογής",
+        "Shared storage" => "Κοινόχρηστη αποθήκευση",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Για να περιηγηθείτε στον κοινόχρηστο αποθηκευτικό χώρο, επιτρέψτε στο GridCraft την πρόσβαση σε όλα τα αρχεία στις ρυθμίσεις των Android και επιλέξτε ξανά Κοινόχρηστη αποθήκευση."
+        }
         _ => return None,
     })
 }

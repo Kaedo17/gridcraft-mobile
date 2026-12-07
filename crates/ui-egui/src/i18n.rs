@@ -612,6 +612,9 @@ mod tests {
             "{name} already exists. Choose {ok} again to replace it.",
             "This folder cannot be read: {error}",
             "Showing the first {count} items.",
+            "App files",
+            "Shared storage",
+            "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again.",
         ];
         let placeholders =
             |s: &str| s.split('{').skip(1).filter_map(|rest| rest.split_once('}').map(|(name, _)| name.to_string())).collect::<Vec<_>>();

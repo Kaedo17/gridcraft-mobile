@@ -1239,12 +1239,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Un nivel sus",
         "Home folder" => "Dosar principal",
         "No items to show." => "Nu există elemente de afișat.",
+        "File name" => "Nume fișier",
         "Export PDF" => "Exportă PDF",
         "Insert Picture" => "Inserează imagine",
         "{name} was not found." => "{name} nu a fost găsit.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} există deja. Alegeți din nou {ok} pentru a-l înlocui.",
         "This folder cannot be read: {error}" => "Acest dosar nu poate fi citit: {error}",
         "Showing the first {count} items." => "Se afișează cele dintâi {count} elemente.",
+        "App files" => "Fișiere ale aplicației",
+        "Shared storage" => "Stocare partajată",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Pentru a răsfoi stocarea partajată, permiteți GridCraft accesul la toate fișierele în setările Android, apoi alegeți din nou Stocare partajată."
+        }
         _ => return None,
     })
 }

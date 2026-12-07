@@ -748,12 +748,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Een niveau omhoog",
         "Home folder" => "Initiële map",
         "No items to show." => "Geen items om te tonen.",
+        "File name" => "Bestandsnaam",
         "Export PDF" => "PDF exporteren",
         "Insert Picture" => "Afbeelding invoegen",
         "{name} was not found." => "{name} is niet gevonden.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} bestaat al. Kies {ok} opnieuw om het te vervangen.",
         "This folder cannot be read: {error}" => "Deze map kan niet worden gelezen: {error}",
         "Showing the first {count} items." => "De eerste {count} items worden getoond.",
+        "App files" => "App-bestanden",
+        "Shared storage" => "Gedeelde opslag",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Om de gedeelde opslag te bladeren, sta GridCraft alle-bestanden-toegang toe in Android's instellingen en kies daarna opnieuw Gedeelde opslag."
+        }
         _ => return None,
     })
 }

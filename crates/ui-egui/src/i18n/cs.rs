@@ -785,12 +785,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "O úroveň výš",
         "Home folder" => "Domovská složka",
         "No items to show." => "Žádné položky k zobrazení.",
+        "File name" => "Název souboru",
         "Export PDF" => "Exportovat PDF",
         "Insert Picture" => "Vložit obrázek",
         "{name} was not found." => "{name} nebyl nalezen.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} již existuje. Zvolte znovu {ok} a nahraďte jej.",
         "This folder cannot be read: {error}" => "Tuto složku nelze přečíst: {error}",
         "Showing the first {count} items." => "Zobrazují se první {count} položek.",
+        "App files" => "Soubory aplikace",
+        "Shared storage" => "Sdílené úložiště",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Chcete-li procházet sdílené úložiště, povolte GridCraft přístup ke všem souborům v nastavení Androidu a znovu zvolte Sdílené úložiště."
+        }
         _ => return None,
     })
 }

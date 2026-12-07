@@ -639,6 +639,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "Bir üst seviye",
         "Home folder" => "Ana klasör",
         "No items to show." => "Gösterilecek öge yok.",
+        "File name" => "Dosya adı",
         "Cancel" => "İptal",
         "Export PDF" => "PDF olarak dışa aktar",
         "Insert Picture" => "Resim ekle",
@@ -646,6 +647,11 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "{name} already exists. Choose {ok} again to replace it." => "{name} zaten var. Değiştirmek için {ok} seçeneğini yeniden seçin.",
         "This folder cannot be read: {error}" => "Bu klasör okunamıyor: {error}",
         "Showing the first {count} items." => "İlk {count} öge gösteriliyor.",
+        "App files" => "Uygulama dosyaları",
+        "Shared storage" => "Paylaşılan depolama",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Paylaşılan depolamada göz atmak için Android ayarlarında GridCraft'a tüm dosyalara erişim izni verin, ardından Paylaşılan depolamayı yeniden seçin."
+        }
         _ => return None,
     })
 }

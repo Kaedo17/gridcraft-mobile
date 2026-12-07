@@ -1175,12 +1175,19 @@ pub(super) const DIALOGS: &[(&str, &str)] = &[
     ("Up one level", "上の階層へ"),
     ("Home folder", "ホームフォルダ"),
     ("No items to show.", "表示する項目はありません。"),
+    ("File name", "ファイル名"),
     ("Export PDF", "PDF としてエクスポート"),
     ("Insert Picture", "画像を挿入"),
     ("{name} was not found.", "{name} が見つかりませんでした。"),
     ("{name} already exists. Choose {ok} again to replace it.", "{name} は既に存在します。置き換えるにはもう一度 {ok} を選んでください。"),
     ("This folder cannot be read: {error}", "このフォルダを読み込めません：{error}"),
     ("Showing the first {count} items.", "最初の {count} 件を表示しています。"),
+    ("App files", "アプリのファイル"),
+    ("Shared storage", "共有ストレージ"),
+    (
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again.",
+        "共有ストレージを閲覧するには、Androidの設定でGridCraftにすべてのファイルへのアクセスを許容し、その後もう一度共有ストレージを選んでください。",
+    ),
 ];
 
 /// Labels of the ribbon menus, pop-ups and palettes that the reference catalog does not cover (the

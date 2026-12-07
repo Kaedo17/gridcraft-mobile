@@ -183,6 +183,9 @@ enum Note {
     NotFound(String),
     /// The file exists: the next OK replaces it.
     Replace(PathBuf),
+    /// Shared storage needs Android's "All files access" before it can be browsed; the ask
+    /// opened the system page where the user toggles it.
+    Grant,
 }
 
 /// The open browser: what it asks for, where its answer goes, the folder it shows and its fields.
@@ -285,6 +288,19 @@ impl FileBrowser {
         Some(app_start(&self.roots))
     }
 
+    /// The "Shared storage" tap: enter the shared root's top while the host says the grant holds;
+    /// otherwise stay where the browser is, with a note explaining the ask — Android never grants
+    /// "All files access" silently. No shared root at all: nothing to enter, grant or not.
+    fn open_shared(&mut self, granted: bool) -> bool {
+        let Some(shared) = self.roots.shared.clone() else { return false };
+        if !granted {
+            self.note = Note::Grant;
+            return false;
+        }
+        self.navigate(shared);
+        true
+    }
+
     /// OK: a highlighted folder is opened; otherwise the typed name is the pick. Save adds the
     /// chosen type's extension to a name without one and asks once more before replacing a file;
     /// Open wants a file that exists. A typed path outside the roots is refused as not found.
@@ -380,7 +396,7 @@ pub(crate) fn show(app: &mut SheetApp, ctx: &Context) {
         .open(&mut open)
         .show(ctx, |ui| {
             ui.set_width(620.0);
-            done = body(ui, &mut b, &t, lang);
+            done = body(ui, &mut b, &t, lang, &app.services);
         });
     if !open {
         done = Some(None);
@@ -392,7 +408,7 @@ pub(crate) fn show(app: &mut SheetApp, ctx: &Context) {
 }
 
 /// The browser's contents; `Some` once it closes (`Some(None)`: cancelled).
-fn body(ui: &mut egui::Ui, b: &mut FileBrowser, t: &Tokens, lang: Language) -> Option<Option<PathBuf>> {
+fn body(ui: &mut egui::Ui, b: &mut FileBrowser, t: &Tokens, lang: Language, services: &crate::Services) -> Option<Option<PathBuf>> {
     let mut location_done = false;
     ui.horizontal(|ui| {
         if ui.button(lang.tr("Up one level")).clicked() {
@@ -413,6 +429,30 @@ fn body(ui: &mut egui::Ui, b: &mut FileBrowser, t: &Tokens, lang: Language) -> O
         }
     });
     ui.add_space(4.0);
+    // Root switcher, drawn only where the host offers shared storage (Android): the browser walks
+    // the app-private tree or shared storage, one root at a time. "Shared storage" without the
+    // grant opens Android's settings page instead of navigating — the grant can never be taken
+    // silently, and the tap re-checks it, so coming back from the page enters it at once.
+    if let Some(shared) = b.roots.shared.clone() {
+        let in_shared = b.dir.starts_with(&shared);
+        ui.horizontal(|ui| {
+            if ui.selectable_label(!in_shared, lang.tr("App files")).clicked()
+                && in_shared
+                && let Some(start) = b.home_target()
+            {
+                b.navigate(start);
+            }
+            let granted = services.shared_storage_granted.as_ref().is_some_and(|f| f());
+            if ui.selectable_label(in_shared, lang.tr("Shared storage")).clicked()
+                && !in_shared
+                && !b.open_shared(granted)
+                && let Some(ask) = &services.shared_storage_grant
+            {
+                ask();
+            }
+        });
+        ui.add_space(4.0);
+    }
     let mut pick = false;
     let mut go: Option<PathBuf> = None;
     let mut clicked: Option<Entry> = None;
@@ -471,6 +511,11 @@ fn body(ui: &mut egui::Ui, b: &mut FileBrowser, t: &Tokens, lang: Language) -> O
             let ok = lang.tr(b.request.ok_label()).to_string();
             Some((lang.tr_fill("{name} already exists. Choose {ok} again to replace it.", &[("name", &name), ("ok", &ok)]), t.accent))
         }
+        (_, Note::Grant) => Some((
+            lang.tr("To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again.")
+                .to_string(),
+            t.accent,
+        )),
         (Err(e), _) => Some((lang.tr_fill("This folder cannot be read: {error}", &[("error", e)]), t.accent)),
         (Ok(l), _) if l.truncated => Some((lang.tr_fill("Showing the first {count} items.", &[("count", &l.entries.len().to_string())]), t.text_dim)),
         _ => None,
@@ -790,6 +835,82 @@ mod tests {
         let mut b = browser(&root, open_request());
         b.navigate(root.join("Elsewhere"));
         assert_eq!(b.home_target(), Some(root.join("Documents")), "the home button goes to Documents");
+    }
+
+    // ---- shared storage ----
+
+    /// A browser over two roots (app-private and shared), starting at the app root.
+    fn browser_with_shared(app_root: &Path, shared: &Path, request: BrowserRequest) -> FileBrowser {
+        let (send, _rx) = channel();
+        FileBrowser::new(request, app_root.to_path_buf(), Roots { app: app_root.to_path_buf(), shared: Some(shared.to_path_buf()) }, send)
+    }
+
+    #[test]
+    fn a_pick_carries_the_hosts_shared_root_into_the_browser() {
+        let app_tmp = tempfile::tempdir().unwrap();
+        let shared_tmp = tempfile::tempdir().unwrap();
+        let shared = shared_tmp.path().to_path_buf();
+        let mut app = SheetApp::new(
+            Session::new(),
+            Services { app_files_dir: Some(app_tmp.path().to_path_buf()), shared_storage_root: Some(shared.clone()), ..Services::default() },
+        );
+        app.open_browser_pick(open_request(), counting_follow(Arc::new(AtomicUsize::new(0))));
+        let b = app.file_browser.open.as_ref().unwrap();
+        assert_eq!(b.roots.shared.as_deref(), Some(shared.as_path()), "the browser carries the host's shared root");
+    }
+
+    #[test]
+    fn shared_storage_enters_when_the_grant_holds() {
+        let app_tmp = tempfile::tempdir().unwrap();
+        let shared_tmp = tempfile::tempdir().unwrap();
+        let shared = shared_tmp.path().to_path_buf();
+        let mut b = browser_with_shared(app_tmp.path(), &shared, open_request());
+        assert!(b.open_shared(true), "with the grant the tap enters");
+        assert_eq!(b.dir, shared, "and lands at the shared root's top");
+        assert_eq!(b.note, Note::None, "and says nothing");
+    }
+
+    #[test]
+    fn shared_storage_asks_when_the_grant_does_not_hold() {
+        let app_tmp = tempfile::tempdir().unwrap();
+        let shared_tmp = tempfile::tempdir().unwrap();
+        let shared = shared_tmp.path().to_path_buf();
+        let mut b = browser_with_shared(app_tmp.path(), &shared, open_request());
+        let before = b.dir.clone();
+        assert!(!b.open_shared(false), "without the grant the tap stays");
+        assert_eq!(b.dir, before, "where the browser was");
+        assert!(matches!(b.note, Note::Grant), "with the ask explained: {:?}", b.note);
+    }
+
+    #[test]
+    fn a_path_inside_shared_storage_is_walkable_independent_of_the_grant() {
+        let app_tmp = tempfile::tempdir().unwrap();
+        let shared_tmp = tempfile::tempdir().unwrap();
+        let shared = shared_tmp.path();
+        std::fs::create_dir_all(shared.join("sub")).unwrap();
+        write_file(&shared.join("sub"), "sheet.xlsx");
+        let mut b = browser_with_shared(app_tmp.path(), shared, open_request());
+        // The grant gates the switcher tap, not the clamp: a path inside the shared root is
+        // walkable and pickable whether or not the grant holds.
+        b.navigate(shared.join("sub"));
+        assert_eq!(b.dir, shared.join("sub"), "the clamp admits a path inside the shared root");
+        b.name = "sheet.xlsx".into();
+        assert_eq!(b.accept(), Step::Pick(shared.join("sub").join("sheet.xlsx")), "and a file there is the pick");
+    }
+
+    #[test]
+    fn up_stays_inside_the_shared_root() {
+        let app_tmp = tempfile::tempdir().unwrap();
+        let shared_tmp = tempfile::tempdir().unwrap();
+        let shared = shared_tmp.path().to_path_buf();
+        std::fs::create_dir_all(shared.join("sub")).unwrap();
+        let mut b = browser_with_shared(app_tmp.path(), &shared, open_request());
+        b.open_shared(true);
+        b.navigate(shared.join("sub"));
+        assert_eq!(b.up_target(), Some(shared.clone()), "Up from inside shared stops at the shared root's top");
+        b.up();
+        assert_eq!(b.dir, shared, "and reaches it");
+        assert_eq!(b.up_target(), None, "with nowhere further up");
     }
 
     // ---- state and the answer channel ----

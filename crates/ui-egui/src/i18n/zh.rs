@@ -660,6 +660,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "上一级",
         "Home folder" => "主文件夹",
         "No items to show." => "没有可显示的项目。",
+        "File name" => "文件名",
         "Cancel" => "取消",
         "Export PDF" => "导出 PDF",
         "Insert Picture" => "插入图片",
@@ -667,6 +668,11 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "{name} already exists. Choose {ok} again to replace it." => "{name} 已存在。再次选择{ok}进行替换。",
         "This folder cannot be read: {error}" => "无法读取此文件夹：{error}",
         "Showing the first {count} items." => "显示前 {count} 个项目。",
+        "App files" => "应用文件",
+        "Shared storage" => "共享存储",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "要浏览共享存储，请在 Android 设置中允许 GridCraft 访问所有文件，然后再次选择共享存储。"
+        }
         _ => return None,
     })
 }

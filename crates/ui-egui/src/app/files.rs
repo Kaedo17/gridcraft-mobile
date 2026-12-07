@@ -119,7 +119,7 @@ impl SheetApp {
         F: FnOnce(&mut SheetApp, PathBuf) + Send + 'static,
     {
         let Some(root) = self.services.app_files_dir.clone() else { return };
-        let roots = android_file::Roots { app: root, shared: None };
+        let roots = android_file::Roots { app: root, shared: self.services.shared_storage_root.clone() };
         let start = self.start_browser(&roots);
         let (rx, browser) = android_file::open_browser(request, start, roots);
         self.file_browser.rx = Some(rx);

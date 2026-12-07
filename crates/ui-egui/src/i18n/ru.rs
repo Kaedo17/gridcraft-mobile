@@ -1244,12 +1244,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "На уровень выше",
         "Home folder" => "Домашняя папка",
         "No items to show." => "Нет элементов для отображения.",
+        "File name" => "Имя файла",
         "Export PDF" => "Экспорт в PDF",
         "Insert Picture" => "Вставить рисунок",
         "{name} was not found." => "{name} не найден.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} уже существует. Выберите {ok} ещё раз, чтобы заменить его.",
         "This folder cannot be read: {error}" => "Не удалось прочитать эту папку: {error}",
         "Showing the first {count} items." => "Показаны первые {count} элементов.",
+        "App files" => "Файлы приложения",
+        "Shared storage" => "Общее хранилище",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Чтобы просматривать общее хранилище, разрешите GridCraft доступ ко всем файлам в настройках Android, затем снова выберите Общее хранилище."
+        }
         _ => return None,
     })
 }

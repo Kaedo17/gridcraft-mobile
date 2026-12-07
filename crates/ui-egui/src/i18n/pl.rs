@@ -1177,12 +1177,18 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Up one level" => "O poziom wyżej",
         "Home folder" => "Katalog główny",
         "No items to show." => "Brak elementów do wyświetlenia.",
+        "File name" => "Nazwa pliku",
         "Export PDF" => "Eksportuj PDF",
         "Insert Picture" => "Wstaw obraz",
         "{name} was not found." => "Nie znaleziono {name}.",
         "{name} already exists. Choose {ok} again to replace it." => "{name} już istnieje. Wybierz {ok} ponownie, aby go zastąpić.",
         "This folder cannot be read: {error}" => "Nie można odczytać tego katalogu: {error}",
         "Showing the first {count} items." => "Wyświetlanych jest pierwszych {count} elementów.",
+        "App files" => "Pliki aplikacji",
+        "Shared storage" => "Pamięć współdzielona",
+        "To browse shared storage, allow GridCraft all-files access in Android's settings, then choose Shared storage again." => {
+            "Aby przeglądać pamięć współdzieloną, zezwól aplikacji GridCraft na dostęp do wszystkich plików w ustawieniach Androida, a następnie wybierz ponownie Pamięć współdzielona."
+        }
         _ => return None,
     })
 }
