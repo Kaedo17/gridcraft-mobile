@@ -184,7 +184,9 @@ jobs:
           # The resource table exists (the launcher icon), so badging prints the application label
           # and the icon lines too; the compiled manifest is what the device's package manager
           # reads, so the label check stays there as well.
-          grep -q "application-label: 'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label"; exit 1; }
+          # aapt prints the label without a space after the colon; match either spelling, and show
+          # the line if it is absent, so the next failure carries the evidence.
+          grep -q "application-label:.*'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label; badging's application lines:"; grep "^application" "$RUNNER_TEMP/badging.txt" || true; exit 1; }
           grep -q "application-icon-" "$RUNNER_TEMP/badging.txt" || { echo "no launcher icon"; exit 1; }
           "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
@@ -449,7 +451,9 @@ jobs:
           # The resource table exists (the launcher icon), so badging prints the application label
           # and the icon lines too; the compiled manifest is what the device's package manager
           # reads, so the label check stays there as well.
-          grep -q "application-label: 'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label"; exit 1; }
+          # aapt prints the label without a space after the colon; match either spelling, and show
+          # the line if it is absent, so the next failure carries the evidence.
+          grep -q "application-label:.*'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label; badging's application lines:"; grep "^application" "$RUNNER_TEMP/badging.txt" || true; exit 1; }
           grep -q "application-icon-" "$RUNNER_TEMP/badging.txt" || { echo "no launcher icon"; exit 1; }
           "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
