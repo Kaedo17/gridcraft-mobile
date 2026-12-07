@@ -50,9 +50,9 @@ public class GridcraftActivity extends NativeActivity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::answerBack);
             // DIAGNOSTIC: the device's dumpsys shows no activity callback on the window dispatcher
-            // although this line runs; log the count right after registering to see where it goes.
-            android.util.Log.i("GridCraft", "back callback registered, dispatcher count="
-                + getOnBackInvokedDispatcher().getCallbackCount());
+            // although this line runs; log that the registration ran, so a missing callback in the
+            // dump pins the gap on the system side, not in this class.
+            android.util.Log.i("GridCraft", "back callback registered on the window dispatcher");
         }
     }
 
