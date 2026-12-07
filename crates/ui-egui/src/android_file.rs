@@ -21,6 +21,11 @@ use egui::{Align2, Context, FontId, Id, Order, Rect, Sense, pos2, vec2};
 
 use crate::{SheetApp, i18n::Language, icons, theme::Tokens};
 
+/// What a pick request waits for: once the browser answers, this runs the commands the system
+/// dialog's answer would have run. An alias so the field that holds it (and the harnesses that
+/// build one) do not spell out the whole boxed closure type.
+pub(crate) type FollowUp = Box<dyn FnOnce(&mut SheetApp, PathBuf) + Send>;
+
 /// How many directory entries are scanned before a folder is called truncated, and how many the
 /// listing keeps.
 const MAX_SCANNED: usize = 100_000;
@@ -838,7 +843,7 @@ mod tests {
         SheetApp::new(Session::new(), Services { app_files_dir: Some(root), ..Services::default() })
     }
 
-    fn counting_follow(hits: Arc<AtomicUsize>) -> Box<dyn FnOnce(&mut SheetApp, PathBuf) + Send> {
+    fn counting_follow(hits: Arc<AtomicUsize>) -> FollowUp {
         Box::new(move |_app, _path| {
             hits.fetch_add(1, Ordering::SeqCst);
         })

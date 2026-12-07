@@ -76,7 +76,6 @@ pub mod wordart;
 pub use window_ui::WindowUi;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::{Session, UiRequest};
@@ -274,7 +273,7 @@ pub struct SheetApp {
     /// The built-in file browser (the file dialog on a host with no system picker), and the
     /// follow-up a pick request waits for.
     pub(crate) file_browser: android_file::State,
-    pub(crate) pending_follow: Option<Box<dyn FnOnce(&mut SheetApp, PathBuf) + Send>>,
+    pub(crate) pending_follow: Option<android_file::FollowUp>,
     pub printing: printing::State,
     print_feedback_seen: Option<printing::Feedback>,
     /// Synthetic input from agents, one batch per step (drags need several steps).
