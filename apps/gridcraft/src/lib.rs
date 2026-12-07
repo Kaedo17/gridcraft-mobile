@@ -72,6 +72,18 @@ use gridcraft_ui_egui::doc_windows::DocWindows;
 use gridcraft_ui_egui::{Services, SheetApp};
 use serde_json::json;
 
+/// How often an idle Android app re-arms a repaint, so the records the activity hands over (Back,
+/// backgrounding) are answered within a bounded time instead of waiting for the next input:
+/// winit's Android backend wakes the loop only for its own events, and a Back press produces none
+/// ΓÇö the activity consumes it ΓÇö so without this an idle app answers a Back only when the next
+/// touch, key or IME event happens to run a frame. 200 ms keeps the answer perceptually immediate
+/// (worst case a fifth of a second, half that on average) at the cost of one idle egui pass five
+/// times a second, which renders the frame the screen already shows; the same repaint timer is
+/// what a focused text field's cursor blink uses (egui's `paint_text_cursor`), so an app with a
+/// field focused already pays it. Only Android: desktop and web wake on their own window events.
+#[cfg(target_os = "android")]
+const BACK_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// The app, its native window per workbook window, and (macOS) the menu bar and Finder events.
 /// The session record and its notice flag are only meaningful in the nightly channel.
 struct App {
@@ -102,6 +114,10 @@ impl eframe::App for App {
             }
             apple_events::poll(&self.apple_events, &mut self.app, ctx);
         }
+        // Android: keep frames coming while the app sits idle, so the activity's records (Back,
+        // backgrounding) are answered without waiting for the next touch ΓÇö see BACK_POLL_INTERVAL.
+        #[cfg(target_os = "android")]
+        ctx.request_repaint_after(BACK_POLL_INTERVAL);
         // While input an agent sent is being applied, the passes run with the agent folders.
         let windows = &mut self.windows;
         self.app.with_agent_input(|app| {
