@@ -81,9 +81,51 @@ public class GridcraftActivity extends NativeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         // The window exists and is interactive only once it has focus; that is the first moment
-        // its dispatcher is the one Back goes through.
+        // its own dispatcher is the one Back goes through.
         if (hasFocus) {
             registerBackCallback();
+            registerOnWindowDispatcher();
+        }
+    }
+
+    /** Registers the back callback on the window's own back dispatcher, reached through the decor
+     *  view's parent (ViewRootImpl).
+     *
+     *  `Window#getOnBackInvokedDispatcher()` keeps handing back the pre-attach object on this
+     *  device class: the callback registered on it is never dispatched (the window dispatcher's
+     *  dumpsys carries only the system's own callbacks, and neither an injected Back key nor an
+     *  edge gesture reaches this activity's callback or the legacy key path). The dispatcher Back
+     *  is dispatched through belongs to the window's implementation, which is the decor view's
+     *  parent; reaching it through reflection is the last route that does not need a manifest flag
+     *  cargo-apk 0.10 does not write. */
+    private void registerOnWindowDispatcher() {
+        android.view.View decor = getWindow().peekDecorView();
+        Object owner = decor != null ? decor.getParent() : null;
+        if (owner == null) {
+            android.util.Log.w("GridCraft", "no window yet for the back dispatcher");
+            return;
+        }
+        try {
+            java.lang.reflect.Method get;
+            try {
+                get = owner.getClass().getMethod("getOnBackInvokedDispatcher");
+            } catch (NoSuchMethodException hidden) {
+                get = owner.getClass().getDeclaredMethod("getOnBackInvokedDispatcher");
+                get.setAccessible(true);
+            }
+            Object dispatcher = get.invoke(owner);
+            if (dispatcher instanceof android.window.OnBackInvokedDispatcher) {
+                android.window.OnBackInvokedDispatcher d = (android.window.OnBackInvokedDispatcher) dispatcher;
+                int id = System.identityHashCode(d);
+                if (id != backDispatcherId) {
+                    d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::answerBack);
+                    backDispatcherId = id;
+                    android.util.Log.i("GridCraft", "back callback registered on the window's dispatcher "
+                        + Integer.toHexString(id) + " (owner " + owner.getClass().getName() + ")");
+                }
+            }
+        } catch (ReflectiveOperationException unbound) {
+            android.util.Log.w("GridCraft", "the window's back dispatcher could not be reached: " + unbound);
         }
     }
 
