@@ -78,6 +78,12 @@ icon = "@mipmap/ic_launcher"
 # into classes.dex cannot be instantiated (`ClassNotFoundException`, `DexPathList[[]]`). The APK does
 # carry code — the Back answer — so this says so.
 has_code = true
+# Opt in to the platform back APIs: the activity registers an OnBackInvokedCallback (Android 13+),
+# and without this flag the device's window dispatcher carries no activity callback at all — the
+# dumpsys of a Xiaomi on Android 17 showed the registered callback missing, and an injected Back
+# key reached neither the callback nor the legacy key path. With the flag, the callback is what
+# answers Back; the legacy key paths stay for Android 12 and below, which ignore the flag.
+enable_on_back_invoked_callback = true
 
 [package.metadata.android.application.activity]
 # GridCraft's own activity, not plain `android.app.NativeActivity`: NativeActivity registers no back
