@@ -17,4 +17,8 @@ engine = ["dep:gridcraft-engine"]
 
 [dependencies]
 serde_json = { workspace = true }
+image = { workspace = true }
 gridcraft-engine = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = "3.27"

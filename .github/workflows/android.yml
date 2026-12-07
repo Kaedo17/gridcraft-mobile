@@ -96,6 +96,29 @@ jobs:
       - name: cargo-apk ${{ env.CARGO_APK_VERSION }}
         run: cargo install cargo-apk --version "$CARGO_APK_VERSION" --locked
 
+      - name: Mipmaps (test, generate, verify)
+        # The launcher icon tree (P4) is committed; this step is its contract: the module's test
+        # proves every density lands at its exact size, the command regenerates the tree, and
+        # `git diff` fails when the committed files drift from what it produces. The first run
+        # (tree not yet committed) leaves untracked files, which `git diff` does not see; the
+        # artifact upload below carries them to the machine that commits them.
+        run: |
+          set -euo pipefail
+          cargo test -p xtask --no-default-features mipmaps
+          cargo run -q -p xtask --no-default-features -- mipmaps
+          if ! git diff --quiet -- apps/gridcraft-android/res; then
+            echo "the committed mipmaps differ from what cargo xtask mipmaps produces:" >&2
+            git diff --stat -- apps/gridcraft-android/res >&2
+            exit 1
+          fi
+
+      - name: Upload the mipmap tree
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gridcraft-android-mipmaps
+          path: apps/gridcraft-android/res
+          if-no-files-found: error
+
       - name: Cross-check for arm64 Android
         env:
           CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
