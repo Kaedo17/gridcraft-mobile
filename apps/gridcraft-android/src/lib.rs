@@ -10,10 +10,10 @@
 //!
 //! Android limitations (v1): no command line, so the launch is the default one — no control
 //! server, no `--sample`, no files to open. rfd and arboard have no backend for the target, so
-//! the system file dialogs and the system clipboard beyond egui's text stay desktop only until
-//! the in-app browser lands (a later part), and there is no per-user settings folder (`HOME` and
-//! `XDG_CONFIG_HOME` are unset): preferences, logs and recovery live in the app-private storage
-//! the activity resolves (a later part).
+//! the system file dialogs and the system clipboard beyond egui's text stay desktop only: the
+//! in-app browser serves the file picks. There is no per-user settings folder (`HOME` and
+//! `XDG_CONFIG_HOME` are unset): preferences, logs and the browser's Documents live in the
+//! app-private storage the activity resolves.
 //!
 //! On every other target this crate is empty: only Android's loader ever looks for `android_main`.
 
@@ -24,7 +24,7 @@
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: android_activity::AndroidApp) {
-    if let Err(e) = gridcraft::run_android(app) {
+    if let Err(e) = gridcraft::run_android(app, None, None) {
         log::error!("gridcraft exited with an error: {e}");
     }
 }

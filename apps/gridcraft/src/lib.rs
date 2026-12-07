@@ -16,11 +16,11 @@
 //! Android has no command line, so the phone's launch is the default one: no control server, no
 //! sample, no files to open. The NativeActivity entry point calls [`run_android`], which hands
 //! eframe the activity handle its event loop needs. rfd and arboard have no backend for the
-//! target, so the system file dialogs and the system clipboard beyond egui's text stay desktop
-//! only until the in-app browser lands (a later part); the print spooler is desktop-only too.
-//! `HOME` and `XDG_CONFIG_HOME` are unset on the phone, so the settings folder, the log files and
-//! the browser's Documents folder hang off the app-private storage the activity resolves at launch
-//! (`android_storage`) — the Android answer to the desktop's `app_dirs`.
+//! target: the in-app browser serves the file picks over the app-private storage (and shared
+//! storage while the "All files access" grant holds), and the system clipboard stays egui's text
+//! path. `HOME` and `XDG_CONFIG_HOME` are unset on the phone, so the settings folder, the log
+//! files and the browser's Documents folder hang off the app-private storage the activity resolves
+//! at launch (`android_storage`) — the Android answer to the desktop's `app_dirs`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 // Android's app-private storage: the activity's internal data directory split into the settings
@@ -85,6 +85,9 @@ struct App {
     nightly: nightly_session::Shared,
     /// Whether this window already told the user the previous session did not finish.
     nightly_notice_shown: bool,
+    /// Android's Back, recorded by the activity's back callback (see [`BackPoll`]).
+    #[cfg(target_os = "android")]
+    back: Option<BackPoll>,
 }
 
 impl eframe::App for App {
@@ -109,6 +112,22 @@ impl eframe::App for App {
     }
     /// Forwards raw input to the shared app, then opens every non-empty dropped file path as a workbook.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Android's Back: answer Escape, so a dialog, menu or cancellation dismisses and the app
+        // stays foreground. The activity already consumed the gesture, so nothing here finishes the
+        // activity; Home still leaves. Added to this frame's events, so the same handling runs as
+        // a real Escape key.
+        #[cfg(target_os = "android")]
+        if self.back.as_ref().is_some_and(|back| back()) {
+            for pressed in [true, false] {
+                raw.events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
         self.app.raw_input_hook(ctx, raw);
         self.app.before_input(ctx);
         // Files dropped on the window open as workbooks.
@@ -572,7 +591,7 @@ fn nightly_control_refused(nightly: bool, args: &[String]) -> bool {
 pub fn run() -> eframe::Result<()> {
     #[cfg(target_os = "android")]
     {
-        launch(None)
+        launch(None, None, None)
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -581,17 +600,42 @@ pub fn run() -> eframe::Result<()> {
 }
 
 /// Android's entry: like [`run`], but with the activity's handle, which eframe's event loop
-/// cannot be created without — leaving it out ends the activity as soon as it starts.
+/// cannot be created without — leaving it out ends the activity as soon as it starts. `access`
+/// answers and asks Android's "All files access" grant; `back` reports the activity's Back.
 #[cfg(target_os = "android")]
-pub fn run_android(android_app: android_activity::AndroidApp) -> eframe::Result<()> {
-    launch(Some(android_app))
+pub fn run_android(android_app: android_activity::AndroidApp, access: Option<SharedStorageAccess>, back: Option<BackPoll>) -> eframe::Result<()> {
+    launch(Some(android_app), access, back)
 }
+
+/// Android's "All files access" answer and ask, as plain closures handed to the app by the entry
+/// crate's JNI (`apps/gridcraft-android/src/android_access.rs`): `granted` answers whether the
+/// grant is held *right now* (re-asked on every browser tap), and `ask` opens the system page
+/// where the user toggles it — Android never grants it silently. `None` when the entry crate
+/// could not reach the JVM: the browser then keeps its app-private root.
+#[cfg(target_os = "android")]
+pub struct SharedStorageAccess {
+    pub granted: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    pub ask: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+/// Whether Android's Back has been asked for since the last pass, as a plain closure handed to the
+/// app by the entry crate's JNI (`apps/gridcraft-android/src/android_access.rs`). Android's own
+/// back dispatcher answers Back before any key event reaches the app — `NativeActivity` registers
+/// no callback — so the activity registers one and records it here; the app answers it as Escape,
+/// which dismisses a dialog, a menu or a cancellation. `None` on desktop, where Back is not a
+/// thing the window gets.
+#[cfg(target_os = "android")]
+pub type BackPoll = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Shared startup; `android_app` is the NativeActivity handle eframe needs on Android. Parses the
 /// command line (desktop), installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents, starts the control server when asked, and runs the eframe
 /// event loop.
-fn launch(#[cfg(target_os = "android")] android_app: Option<android_activity::AndroidApp>) -> eframe::Result<()> {
+fn launch(
+    #[cfg(target_os = "android")] android_app: Option<android_activity::AndroidApp>,
+    #[cfg(target_os = "android")] access: Option<SharedStorageAccess>,
+    #[cfg(target_os = "android")] back: Option<BackPoll>,
+) -> eframe::Result<()> {
     // A confined launcher run (`gridcraft_sandbox::launch_command`, which a Python cell starts from
     // this same executable) comes before everything else: it opens no window, writes no log, and
     // becomes the program it confines. It must stay ahead of the launch profile, or a nightly build
@@ -731,6 +775,19 @@ fn launch(#[cfg(target_os = "android")] android_app: Option<android_activity::An
         log::warn!("sample {s}: {e}");
     }
     let mut app = SheetApp::new(session, services());
+    // Android (no system dialog): every file request is served by the built-in browser over the
+    // app-private storage, plus shared internal storage while the "All files access" grant holds.
+    // The closures re-check the grant at every tap and open the system page that grants it (the
+    // entry crate's JNI); without them the browser stays in app storage. Desktop and web have
+    // their own pickers, so nothing is set there.
+    #[cfg(target_os = "android")]
+    {
+        app.services.shared_storage_root = Some(std::path::PathBuf::from(android_storage::SHARED_ROOT));
+        if let Some(access) = access {
+            app.services.shared_storage_granted = Some(std::sync::Arc::new(move || (access.granted)()));
+            app.services.shared_storage_grant = Some(std::sync::Arc::new(move || (access.ask)()));
+        }
+    }
     app.watch_desktop_theme();
     // The updater is a stable-only service: a nightly is installed, replaced and updated by the
     // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
@@ -868,6 +925,8 @@ fn launch(#[cfg(target_os = "android")] android_app: Option<android_activity::An
                     apple_events: apple_events.connect(&cc.egui_ctx),
                     nightly: session_watch.clone(),
                     nightly_notice_shown,
+                    #[cfg(target_os = "android")]
+                    back: back.clone(),
                 }))
             }),
         )

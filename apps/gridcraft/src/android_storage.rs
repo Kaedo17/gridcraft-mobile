@@ -13,6 +13,11 @@
 
 use std::path::{Path, PathBuf};
 
+/// Android's shared internal storage: the folder the browser's "Shared storage" switcher enters
+/// while the "All files access" grant holds. Every app sees the same tree here, so the browser is
+/// offered it whether or not the grant holds — the switcher re-asks at every tap.
+pub const SHARED_ROOT: &str = "/storage/emulated/0";
+
 /// The folders GridCraft keeps under the activity's internal data directory.
 #[derive(Clone, Debug)]
 pub struct Layout {
