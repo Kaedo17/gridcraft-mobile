@@ -1,7 +1,11 @@
 use super::{
-    INTERFACE_SCALE_MAX, INTERFACE_SCALE_MIN, Json, Notice, NoticeKind, SaveRequest, SheetApp, UiRequest, backstage, clamp_interface_scale,
-    clean_error, dialogs, formula_locale, i18n, json, now_ms, printing,
+    INTERFACE_SCALE_MAX, INTERFACE_SCALE_MIN, Json, Notice, NoticeKind, SaveRequest, SheetApp, UiRequest, android_file, backstage,
+    clamp_interface_scale, clean_error, dialogs, formula_locale, i18n, json, now_ms, printing,
 };
+
+/// The workbook types File › Open's picker offers (the desktop's first filter): the built-in
+/// browser lists the same files.
+const OPEN_EXTS: [&str; 10] = ["xlsx", "xlsm", "xls", "xlsb", "ods", "csv", "tsv", "txt", "slk", "json"];
 
 impl SheetApp {
     /// Runs an engine command (or a UI command) and handles UI requests it makes.
@@ -479,6 +483,13 @@ impl SheetApp {
                     && let Some(path) = pick()
                 {
                     self.open_path(&path);
+                } else if self.services.app_files_dir.is_some() {
+                    // No system file picker (Android): the built-in browser serves the pick, and
+                    // its answer opens the file exactly as a system pick would.
+                    self.open_browser_pick(
+                        android_file::BrowserRequest::Open { title: "Open".into(), exts: OPEN_EXTS.iter().map(|e| e.to_string()).collect() },
+                        |app, path| app.open_path(&path.to_string_lossy()),
+                    );
                 }
             }
             "saveAs" => {
@@ -488,6 +499,20 @@ impl SheetApp {
                         let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.xlsx") } else { path };
                         self.run_or_alert("file.save", json!({"path": path}));
                     }
+                } else if self.services.app_files_dir.is_some() {
+                    // No system file picker (Android): the built-in browser serves the pick, and
+                    // its answer saves exactly as a system pick would.
+                    self.open_browser_pick(
+                        android_file::BrowserRequest::Save { title: "Save As".into(), suggested, exts: vec!["xlsx".into()] },
+                        |app, path| {
+                            let path = if std::path::Path::new(&path).extension().is_none() {
+                                format!("{}.xlsx", path.to_string_lossy())
+                            } else {
+                                path.to_string_lossy().into_owned()
+                            };
+                            app.run_or_alert("file.save", json!({"path": path}));
+                        },
+                    );
                 } else if self.services.download.is_some() && !self.hold_save(SaveRequest::Download) {
                     self.download_workbook("xlsx");
                 }

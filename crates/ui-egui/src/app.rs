@@ -6,9 +6,9 @@ use super::state::{AfterSave, NoticeKind, OpenWindow, PendingSave, SaveAnswer, S
 #[cfg(not(target_arch = "wasm32"))]
 use super::updates_ui;
 use super::{
-    CellRef, HashMap, INTERFACE_SCALE_MAX, INTERFACE_SCALE_MIN, Json, Notice, Perf, RangeRef, Session, SheetApp, UiRequest, UiState, backstage,
-    clamp_interface_scale, clean_error, control, desktop_theme, dialogs, editor, floating_pictures, formula_bar, formula_locale, grid, i18n, json,
-    keytips, macro_ui, panes, pivot_pane, printing, ribbon, tabs, text_box, theme, widgets,
+    CellRef, HashMap, INTERFACE_SCALE_MAX, INTERFACE_SCALE_MIN, Json, Notice, Perf, RangeRef, Session, SheetApp, UiRequest, UiState, android_file,
+    backstage, clamp_interface_scale, clean_error, control, desktop_theme, dialogs, editor, floating_pictures, formula_bar, formula_locale, grid,
+    i18n, json, keytips, macro_ui, panes, pivot_pane, printing, ribbon, tabs, text_box, theme, widgets,
 };
 
 mod clipboard;
@@ -41,6 +41,8 @@ impl SheetApp {
             toast: None,
             notice: None,
             services,
+            file_browser: Default::default(),
+            pending_follow: None,
             printing: Default::default(),
             print_feedback_seen: None,
             synthetic: Default::default(),
@@ -162,6 +164,8 @@ impl SheetApp {
         updates_ui::tick(self, ctx);
         // Files read asynchronously (web file picker, dropped files).
         self.poll_async_opens();
+        // A built-in file browser's answer (the file dialog on a host with no system picker).
+        self.poll_file_browser();
         self.autosave(ctx);
         self.update_title(ctx);
         self.request_hidden_paint(ctx);

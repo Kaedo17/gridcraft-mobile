@@ -1,4 +1,4 @@
-use super::{Json, SheetApp, json, now_ms, printing};
+use super::{Json, SheetApp, android_file, json, now_ms, printing};
 
 impl SheetApp {
     /// Web: `file.exportPdf` without a path returns the PDF as base64; hand it to the browser as a download.
@@ -22,18 +22,39 @@ impl SheetApp {
         }
         let title = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
         let stem = std::path::Path::new(&title).file_stem().and_then(std::ffi::OsStr::to_str).unwrap_or("Book1").to_string();
-        let Some(pick) = &self.services.pick_save else { return };
-        let Some(path) = pick(&format!("{stem}.pdf")) else { return };
-        // The picker may suggest a workbook extension; the export writes a PDF.
-        let path = std::path::Path::new(&path).with_extension("pdf").to_string_lossy().into_owned();
-        match &mut params {
-            Json::Object(map) => {
-                map.insert("path".into(), Json::String(path));
+        if let Some(pick) = &self.services.pick_save {
+            let Some(path) = pick(&format!("{stem}.pdf")) else { return };
+            // The picker may suggest a workbook extension; the export writes a PDF.
+            let path = std::path::Path::new(&path).with_extension("pdf").to_string_lossy().into_owned();
+            match &mut params {
+                Json::Object(map) => {
+                    map.insert("path".into(), Json::String(path));
+                }
+                other => *other = json!({"path": path}),
             }
-            other => *other = json!({"path": path}),
+            if let Err(e) = self.run("file.exportPdf", params) {
+                self.alert(e);
+            }
+            return;
         }
-        if let Err(e) = self.run("file.exportPdf", params) {
-            self.alert(e);
+        if self.services.app_files_dir.is_some() {
+            // No system file picker (Android): the built-in browser serves the pick, and its
+            // answer runs the same export.
+            let request =
+                android_file::BrowserRequest::Save { title: "Export PDF".into(), suggested: format!("{stem}.pdf"), exts: vec!["pdf".into()] };
+            self.open_browser_pick(request, move |app, path| {
+                // The picker may suggest a workbook extension; the export writes a PDF.
+                let path = std::path::Path::new(&path).with_extension("pdf").to_string_lossy().into_owned();
+                match &mut params {
+                    Json::Object(map) => {
+                        map.insert("path".into(), Json::String(path));
+                    }
+                    other => *other = json!({"path": path}),
+                }
+                if let Err(e) = app.run("file.exportPdf", params) {
+                    app.alert(e);
+                }
+            });
         }
     }
 

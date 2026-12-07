@@ -14,6 +14,7 @@ use super::ref_edit::{RefLabel, SHEET_DELETED, end_pick, home_sheet_deleted, pla
 use super::spelling::spelling;
 use super::zoom::zoom;
 use super::{Dialog, Field, Json, Key, Map, RefPick, SheetApp, json, vec2};
+use crate::android_file;
 use gridcraft_engine::model::PageOrder;
 
 /// Builds the command params from form values for dialogs that need translation.
@@ -156,6 +157,16 @@ fn command_error(app: &mut SheetApp, d: &mut Dialog, e: String) {
 
 /// Takes and draws the active dialog, dispatches its body by name, consumes picture-inbox results, runs OK/confirm commands, handles Esc/close and restores the back-dialog stack.
 pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
+    // The built-in browser (the file dialog on a host with no system picker) sits above the app
+    // dialogs: its Escape closes it first, whatever app dialog is open below; then it draws, and
+    // the dialog below stays drawn.
+    if app.file_browser.open.is_some() {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            android_file::cancel(app);
+            return;
+        }
+        android_file::show(app, ctx);
+    }
     let Some(mut d) = app.dialog.take() else { return };
     let home = app.ui_window();
     // The macro step editor is a large resizable window of its own.
@@ -298,7 +309,11 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                             d.values.insert("path".into(), json!(path));
                         }
                     }
-                    if (app.services.pick_picture.is_some() || app.services.pick_picture_async.is_some()) && ui.button("Browse…").clicked() {
+                    if (app.services.pick_picture.is_some()
+                        || app.services.pick_picture_async.is_some()
+                        || app.services.app_files_dir.is_some())
+                        && ui.button("Browse…").clicked()
+                    {
                         if let Some(start) = &app.services.pick_picture_async {
                             let inbox = crate::Inbox::default();
                             start(inbox.clone());
@@ -310,6 +325,22 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                             let alt = std::path::Path::new(&path).file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("");
                             d.values.insert("alt".into(), json!(alt));
                             d.values.insert("path".into(), json!(path));
+                        } else if app.services.app_files_dir.is_some() {
+                            // No system picture picker (Android): the built-in browser serves the
+                            // pick; the dialog stays open underneath and the answer fills it.
+                            app.open_browser_pick(
+                                android_file::BrowserRequest::Open {
+                                    title: "Insert Picture".into(),
+                                    exts: vec!["png".into(), "jpg".into(), "jpeg".into()],
+                                },
+                                |app, path| {
+                                    let Some(d) = app.dialog.as_mut() else { return };
+                                    d.values.remove("base64");
+                                    let alt = std::path::Path::new(&path).file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("");
+                                    d.values.insert("alt".into(), json!(alt));
+                                    d.values.insert("path".into(), json!(path.to_string_lossy()));
+                                },
+                            );
                         }
                     }
                     ui.label("Description (optional):");

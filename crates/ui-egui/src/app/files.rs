@@ -1,4 +1,6 @@
-use super::{Json, Notice, NoticeKind, OpenWindow, SaveRequest, SheetApp, clean_error, json};
+use std::path::PathBuf;
+
+use super::{Json, Notice, NoticeKind, OpenWindow, SaveRequest, SheetApp, android_file, clean_error, json};
 
 impl SheetApp {
     pub fn open_path(&mut self, path: &str) {
@@ -105,6 +107,67 @@ impl SheetApp {
                 Err(e) => self.message = Some(("GridCraft".into(), clean_error(&e))),
             }
             self.after_engine();
+        }
+    }
+
+    /// Serve `request` in the built-in file browser over the host's app-private storage: the
+    /// answer (or nothing, when cancelled) arrives on the next logic pass, which runs `follow`
+    /// exactly as the system dialog's answer would. Without a root — the desktop and web, whose
+    /// system dialogs answer — nothing opens.
+    pub(crate) fn open_browser_pick<F>(&mut self, request: android_file::BrowserRequest, follow: F)
+    where
+        F: FnOnce(&mut SheetApp, PathBuf) + Send + 'static,
+    {
+        let Some(root) = self.services.app_files_dir.clone() else { return };
+        let roots = android_file::Roots { app: root, shared: None };
+        let start = self.browser_start(&roots);
+        let (rx, browser) = android_file::open_browser(request, start, roots);
+        self.file_browser.rx = Some(rx);
+        self.file_browser.open = Some(browser);
+        self.pending_follow = Some(Box::new(follow));
+    }
+
+    /// Where the browser opens: the folder it showed last, else the folder the current workbook
+    /// lives in, else the app's Documents folder — each only while it exists.
+    fn browser_start(&self, roots: &android_file::Roots) -> PathBuf {
+        self.file_browser
+            .last_dir
+            .clone()
+            .filter(|d| d.is_dir())
+            .or_else(|| {
+                self.session
+                    .active()
+                    .and_then(|d| d.path.as_deref())
+                    .and_then(|p| std::path::Path::new(p).parent())
+                    .map(std::path::Path::to_path_buf)
+                    .filter(|d| d.is_dir())
+            })
+            .or_else(|| {
+                let start = android_file::app_start(roots);
+                start.is_dir().then_some(start)
+            })
+            .unwrap_or_else(|| roots.app.clone())
+    }
+
+    /// Apply a built-in browser's answer once it closes: the picked path runs the pending
+    /// follow-up; a cancelled request is dropped, answering none like the system dialog's cancel.
+    pub(crate) fn poll_file_browser(&mut self) {
+        let received = self.file_browser.rx.as_mut().map(|rx| rx.try_recv());
+        match received {
+            Some(Ok(answer)) => {
+                self.file_browser.rx = None;
+                let follow = self.pending_follow.take();
+                // Cancelled, or nothing waiting: nothing to apply.
+                if let (Some(path), Some(follow)) = (answer, follow) {
+                    follow(self, path);
+                }
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                // The browser was dropped without answering (its sender died): nothing waits.
+                self.file_browser.rx = None;
+                self.pending_follow = None;
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) | None => {}
         }
     }
 

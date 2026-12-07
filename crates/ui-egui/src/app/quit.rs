@@ -1,7 +1,7 @@
 use craft_ui::shell::embed::CloseDecision;
 use gridcraft_engine::cmd::file::{SaveLosses, save_losses, xlsx_save_losses};
 
-use super::{AfterSave, Json, PendingSave, SaveAnswer, SaveLossAnswer, SaveRequest, SheetApp, json};
+use super::{AfterSave, Json, PendingSave, SaveAnswer, SaveLossAnswer, SaveRequest, SheetApp, android_file, json};
 
 impl SheetApp {
     /// The root window was asked to close (the close button, Alt+F4, the OS quitting the app): whether it closes
@@ -180,6 +180,22 @@ impl SheetApp {
                     // type goes by its extension, and asks again if it loses something.
                     let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.json") } else { path };
                     self.save_then(SaveRequest::Command { id: "file.save".into(), params: json!({"path": path}) }, pending.after, ctx);
+                } else if self.services.app_files_dir.is_some() {
+                    // No system file picker (Android): the built-in browser serves the pick; the
+                    // answer runs the same save with the same follow-up.
+                    let ctx = ctx.clone();
+                    let after = pending.after;
+                    self.open_browser_pick(
+                        android_file::BrowserRequest::Save { title: "Save As".into(), suggested: name, exts: vec!["json".into()] },
+                        move |app, path| {
+                            let path = if std::path::Path::new(&path).extension().is_none() {
+                                format!("{}.json", path.to_string_lossy())
+                            } else {
+                                path.to_string_lossy().into_owned()
+                            };
+                            app.save_then(SaveRequest::Command { id: "file.save".into(), params: json!({"path": path}) }, after, &ctx);
+                        },
+                    );
                 } else if self.services.download.is_some() {
                     self.download_workbook("json");
                     if pending.after.close {

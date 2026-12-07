@@ -16,6 +16,7 @@ use egui::{Align2, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke, Strok
 use serde_json::{Value as Json, json};
 
 use crate::SheetApp;
+use crate::android_file;
 use crate::i18n::{self, Language};
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
@@ -780,6 +781,23 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
                 false
             }
         };
+    }
+    if app.services.app_files_dir.is_some() {
+        // No system file picker (Android): the built-in browser serves the pick. The page stays
+        // open while the browser does; the answer runs the export, and a failure shows as a
+        // message like the desktop's.
+        let ext = fmt.to_string();
+        let id = id.to_string();
+        let title = format!("Export {}", ext.to_uppercase());
+        let suggested = format!("{stem}.{ext}");
+        let request_exts = vec![ext.clone()];
+        app.open_browser_pick(android_file::BrowserRequest::Save { title, suggested, exts: request_exts }, move |app, path| {
+            let path = std::path::Path::new(&path).with_extension(&ext).to_string_lossy().into_owned();
+            if let Err(e) = app.run(&id, json!({"path": path})) {
+                app.message = Some(("GridCraft".into(), crate::clean_error(&e)));
+            }
+        });
+        return false;
     }
     if app.services.download.is_none() {
         app.message = Some(("GridCraft".into(), "Exporting needs a file picker, which this window doesn't have.".into()));

@@ -17,6 +17,7 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
+mod android_file;
 pub mod backstage;
 mod border_preview;
 mod capture;
@@ -75,6 +76,7 @@ pub mod wordart;
 pub use window_ui::WindowUi;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::{Session, UiRequest};
@@ -269,6 +271,10 @@ pub struct SheetApp {
     /// Dismissible info bar under the ribbon (open-time notices).
     pub notice: Option<Notice>,
     pub services: Services,
+    /// The built-in file browser (the file dialog on a host with no system picker), and the
+    /// follow-up a pick request waits for.
+    pub(crate) file_browser: android_file::State,
+    pub(crate) pending_follow: Option<Box<dyn FnOnce(&mut SheetApp, PathBuf) + Send>>,
     pub printing: printing::State,
     print_feedback_seen: Option<printing::Feedback>,
     /// Synthetic input from agents, one batch per step (drags need several steps).
