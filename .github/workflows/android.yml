@@ -127,9 +127,15 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          apk="$(find target -name '*.apk' -print 2>/dev/null | head -n1)"
-          if [ -z "$apk" ]; then
-            echo "cargo-apk produced no APK" >&2
+          # ndk-build, which cargo-apk drives, leaves two apks in target/debug/apk: the signed
+          # final `gridcraft.apk` (the entry manifest's apk_name) and the unsigned, pre-zipalign
+          # intermediate `gridcraft-unaligned.apk`. `find | head -n1` yields whichever the
+          # directory order puts first, which is not a contract between runs, so take the final
+          # by its known name and fail loudly - listing the directory - if it is missing.
+          apk="target/debug/apk/gridcraft.apk"
+          if [ ! -f "$apk" ]; then
+            echo "cargo-apk produced no target/debug/apk/gridcraft.apk; target holds:" >&2
+            find target -name '*.apk' -print >&2 || true
             exit 1
           fi
           echo "path=$apk" >> "$GITHUB_OUTPUT"
@@ -348,9 +354,16 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          apk="$(find target -name '*.apk' -print 2>/dev/null | head -n1)"
-          if [ -z "$apk" ]; then
-            echo "cargo-apk produced no APK" >&2
+          # ndk-build, which cargo-apk drives, leaves two apks in target/release/apk: the signed
+          # final `gridcraft.apk` (the entry manifest's apk_name) and the unsigned, pre-zipalign
+          # intermediate `gridcraft-unaligned.apk`. `find | head -n1` yields whichever the
+          # directory order puts first, which is not a contract between runs - one run verified
+          # the intermediate and died in apksigner - so take the final by its known name and
+          # fail loudly, listing the directory, if it is missing.
+          apk="target/release/apk/gridcraft.apk"
+          if [ ! -f "$apk" ]; then
+            echo "cargo-apk produced no target/release/apk/gridcraft.apk; target holds:" >&2
+            find target -name '*.apk' -print >&2 || true
             exit 1
           fi
           echo "path=$apk" >> "$GITHUB_OUTPUT"
