@@ -122,6 +122,17 @@ impl eframe::App for App {
         // backgrounding) are answered without waiting for the next touch — see BACK_POLL_INTERVAL.
         #[cfg(target_os = "android")]
         ctx.request_repaint_after(BACK_POLL_INTERVAL);
+        // DIAGNOSTIC: liveness counter. The device answers no Back and the window dispatcher's
+        // dumpsys shows no activity callback, so every 25th logic pass logs, to see whether the
+        // repaint cadence runs frames at all while the app sits idle.
+        #[cfg(target_os = "android")]
+        {
+            static FRAME_TICKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let tick = FRAME_TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if tick.is_multiple_of(25) {
+                log::info!("logic frame tick {tick}: the repaint cadence runs frames");
+            }
+        }
         // While input an agent sent is being applied, the passes run with the agent folders.
         let windows = &mut self.windows;
         self.app.with_agent_input(|app| {
@@ -146,6 +157,9 @@ impl eframe::App for App {
         // a real Escape key.
         #[cfg(target_os = "android")]
         if self.back.as_ref().is_some_and(|back| back()) {
+            // DIAGNOSTIC: the record reached a frame; if this logs but the dialog stays, the gap
+            // is between the injected Escape and egui, not in the record chain.
+            log::info!("back record consumed; answering it with Escape");
             for pressed in [true, false] {
                 raw.events.push(egui::Event::Key {
                     key: egui::Key::Escape,

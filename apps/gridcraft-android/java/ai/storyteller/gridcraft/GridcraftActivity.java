@@ -49,11 +49,16 @@ public class GridcraftActivity extends NativeActivity {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::answerBack);
+            // DIAGNOSTIC: the device's dumpsys shows no activity callback on the window dispatcher
+            // although this line runs; log the count right after registering to see where it goes.
+            android.util.Log.i("GridCraft", "back callback registered, dispatcher count="
+                + getOnBackInvokedDispatcher().getCallbackCount());
         }
     }
 
     /** The gesture Back: record it, don't leave. */
     private void answerBack() {
+        android.util.Log.i("GridCraft", "answerBack: the dispatcher called our callback");
         try {
             backInvoked();
         } catch (Throwable unbound) {
@@ -65,6 +70,7 @@ public class GridcraftActivity extends NativeActivity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            android.util.Log.i("GridCraft", "onKeyDown: legacy Back key reached the activity");
             answerBack();
             return true;
         }

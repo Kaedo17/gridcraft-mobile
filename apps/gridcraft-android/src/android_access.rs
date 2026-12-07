@@ -49,6 +49,9 @@ static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
 /// The native half of `GridcraftActivity.backInvoked()`: recording the gesture is all it does.
 /// Bound to the activity's class by [`register_back`], not found by JNI's name lookup (see there).
 extern "C" fn record_back(_env: JNIEnv<'static>, _class: JClass<'static>) {
+    // DIAGNOSTIC: proves the JNI binding fires; the device's Back answers nothing and no dumpsys
+    // shows the activity's callback, so which half of the chain breaks is the open question.
+    log::info!("android access: record_back fired — a Back gesture reached this library");
     BACK_REQUESTED.store(true, Ordering::Relaxed);
 }
 
@@ -69,6 +72,8 @@ static BACKGROUND_REQUESTED: AtomicBool = AtomicBool::new(false);
 /// thread runs no frames while the activity is paused, so the record alone would wait for a frame
 /// that may never come. Bound to the activity's class by [`register_back`] like Back's.
 extern "C" fn record_background(_env: JNIEnv<'static>, _class: JClass<'static>) {
+    // DIAGNOSTIC: proves the JNI binding fires for backgrounding too.
+    log::info!("android access: record_background fired — the activity paused or was destroyed");
     BACKGROUND_REQUESTED.store(true, Ordering::Relaxed);
     if !gridcraft::save_background() {
         log::warn!("android access: backgrounding found no recorded settings; the app's loop saves on its next frame");
@@ -126,10 +131,15 @@ pub fn register_back(access: AndroidAccess) -> bool {
         };
         Ok(rc == 0)
     });
-    if !bound.unwrap_or(false) {
-        log::warn!(
+    match bound {
+        Some(true) => {
+            // DIAGNOSTIC: the binding succeeded; if record_back still never fires, the gap is
+            // between the activity's callback and this library, not the binding.
+            log::info!("android access: the activity's native records (back, background) are bound");
+        }
+        _ => log::warn!(
             "android access: could not bind GridcraftActivity's native records; Android answers Back itself, the activity leaves, and backgrounding is not saved"
-        );
+        ),
     }
     bound.unwrap_or(false)
 }
