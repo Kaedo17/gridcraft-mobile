@@ -32,11 +32,35 @@ log = { workspace = true }
 # The NativeActivity handle the app's event loop needs; the same 0.6 instance eframe and winit
 # use, so the handle passes across crates as one type.
 android-activity = { version = "0.6", default-features = false, features = ["native-activity"] }
+# JNI over the activity's JVM, for the "All files access" grant check and ask (android_access).
+# Pinned to 0.21, not the 0.22 the rest of the tree resolves: 0.22 changed the signatures this
+# module's JNI calls use (`JavaVM::from_raw` became infallible, `JObject::from_raw` takes an
+# environment, `exception_check` no longer returns a `Result`), and the two versions coexist as
+# separate crates — the sibling Craft ports' locks carry this exact pair, bridged only by the raw
+# JVM pointers the activity owns.
+jni = "0.21"
 
 [package.metadata.android]
 package = "ai.storyteller.gridcraft"
 apk_name = "gridcraft"
 build_targets = ["aarch64-linux-android"]
+# The launcher icon tree (five densities, rendered by `cargo xtask mipmaps`): cargo-apk packs it
+# with `aapt package -S res`, so every file must be named exactly ic_launcher.png.
+resources = "res"
+
+# The shared-storage permissions. Declaring them grants nothing by itself: "All files access" is
+# toggled by the user on the settings page android_access opens, and the legacy runtime permissions
+# apply only below Android 10 (scoped storage in between opened no shared tree).
+[[package.metadata.android.uses_permission]]
+name = "android.permission.MANAGE_EXTERNAL_STORAGE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+max_sdk_version = 29
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WRITE_EXTERNAL_STORAGE"
+max_sdk_version = 29
 
 [package.metadata.android.sdk]
 min_sdk_version = 28
@@ -45,8 +69,25 @@ target_sdk_version = 35
 [package.metadata.android.application]
 label = "GridCraft"
 theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+# The mipmap tree above: Android picks the right density for the launcher.
+icon = "@mipmap/ic_launcher"
+# cargo-apk writes `android:hasCode="false"`, which tells Android the APK carries no Java code: the
+# activity's class loader then gets an empty dex path list, and the activity `cargo xtask apk` packs
+# into classes.dex cannot be instantiated (`ClassNotFoundException`, `DexPathList[[]]`). The APK does
+# carry code — the Back answer — so this says so.
+has_code = true
 
 [package.metadata.android.application.activity]
+# GridCraft's own activity, not plain `android.app.NativeActivity`: NativeActivity registers no back
+# callback, and from Android 13 the window's own back dispatcher decides Back before any key event
+# reaches the app, so Back finished the activity and left a dialog in the background with the
+# workbook still open. `GridcraftActivity` (apps/gridcraft-android/java/, the repository's one
+# exception to Rust-only apps — AGENTS.md's "This repository") registers Android's back callback,
+# answers the legacy Back key, and records the gesture through the activity's native library;
+# GridCraft's loop answers it as Escape, which dismisses a dialog, menu or cancellation on every
+# host. `cargo xtask apk` compiles it into classes.dex; `cargo apk build` alone names this activity
+# but ships no dex, so Android falls back to its own back handling.
+name = ".GridcraftActivity"
 # Every configuration change the activity handles itself instead of a restart (the same list the
 # other Craft apps' Android builds use): the window, the documents and the app survive rotating
 # the device, folding and unfolding it, a theme switch, a font-scale change, a different keyboard

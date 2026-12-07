@@ -129,6 +129,25 @@ cd apps/gridcraft-web && trunk serve --release     # http://127.0.0.1:8771  (?sa
 You need [trunk](https://trunk-rs.github.io/trunk/) and the `wasm32-unknown-unknown` target. Open uses the
 browser's file picker (dropping files works too) and Save downloads the workbook.
 
+### Android
+
+```sh
+rustup target add aarch64-linux-android
+cargo install cargo-apk
+export ANDROID_HOME=$HOME/Android/Sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/<revision>   # NDK r29 reaches API 35
+
+cargo xtask apk                        # debug APK -> target/debug/apk/gridcraft.apk
+cargo xtask apk --release              # signed APK -> target/release/apk/gridcraft.apk
+cargo xtask apk --install <serial>     # build and install on a device
+```
+
+`cargo xtask apk` builds with cargo-apk and then adds the activity glue — the one Java class,
+`GridcraftActivity`, which answers Back — because adding `classes.dex` voids cargo-apk's signature:
+it re-aligns and re-signs with the keystore cargo-apk used. `cargo apk build` alone still works and
+produces an APK without the glue. Release builds need `CARGO_APK_RELEASE_KEYSTORE` and
+`CARGO_APK_RELEASE_KEYSTORE_PASSWORD`.
+
 ### Ribbon access keys
 
 Press and release **left Alt** on Windows/Linux/BSD, or press **F10** on any platform,

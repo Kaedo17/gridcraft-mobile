@@ -144,7 +144,11 @@ jobs:
           # platform match.
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          cargo apk build -p gridcraft-android
+          # cargo-apk alone compiles no Java, so Back would finish the activity and leave the
+          # workbook behind it. xtask apk compiles GridCraft's activity, adds classes.dex with
+          # aapt add -0 "" (Android only loads a stored dex), aligns, and re-signs, because adding a
+          # file voids cargo-apk's signature. It never echoes the signing command (AGENTS.md rule 4).
+          cargo xtask apk
 
       - name: Find the APK
         id: apk
@@ -176,14 +180,21 @@ jobs:
           grep -q "package: name='ai.storyteller.gridcraft'" "$RUNNER_TEMP/badging.txt" || { echo "wrong package"; exit 1; }
           grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
           grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
-          grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
-          # badging prints an application-label line only when the APK has a resource table (the
-          # launcher icon, the first resource, arrives in P4); the compiled manifest is what the
-          # device's package manager reads, so check that instead.
+          grep -q "launchable-activity: name='ai.storyteller.gridcraft.GridcraftActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no GridcraftActivity launcher"; exit 1; }
+          # The resource table exists (the launcher icon), so badging prints the application label
+          # and the icon lines too; the compiled manifest is what the device's package manager
+          # reads, so the label check stays there as well.
+          grep -q "application-label: 'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label"; exit 1; }
+          grep -q "application-icon-" "$RUNNER_TEMP/badging.txt" || { echo "no launcher icon"; exit 1; }
           "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
+          # The APK carries the activity's classes.dex (the Back answer) and says so: hasCode="false"
+          # gives the activity an empty dex path list and it never instantiates.
+          grep -q 'android:hasCode' "$RUNNER_TEMP/manifest.txt" || { echo "no hasCode attribute"; exit 1; }
+          grep 'android:hasCode' "$RUNNER_TEMP/manifest.txt" | grep -qi 'false' && { echo 'the manifest says hasCode=false: Android loads no dex'; exit 1; }
+          unzip -l "$apk" | grep -q "classes.dex" || { echo "no classes.dex: the Back answer would not be installed"; exit 1; }
           unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
-          echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
+          echo "ok: package, arm64 library, SDK levels, GridcraftActivity launcher, icon, label, hasCode and classes.dex are all in the APK"
 
       - name: Stage the artifact with its SHA-256
         run: |
@@ -262,6 +273,13 @@ jobs:
 
       - name: Android entry crate tests
         run: cargo test -p gridcraft-android
+
+      - name: APK glue guards
+        # The `cargo xtask apk` contract, checked without an SDK: the manifest names the activity
+        # and says the APK carries code, the glue records and catches Back and never finishes the
+        # activity, the JNI binding exists and `android_main` binds it before the loop, and the
+        # README points Android builds at `cargo xtask apk`.
+        run: cargo test -p xtask apk
 
       - name: Layering
         run: cargo xtask layers
@@ -371,7 +389,11 @@ jobs:
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          cargo apk build -p gridcraft-android --release
+          # cargo-apk alone compiles no Java, so Back would finish the activity and leave the
+          # workbook behind it. xtask apk compiles GridCraft's activity, adds classes.dex with
+          # aapt add -0 "" (Android only loads a stored dex), aligns, and re-signs, because adding a
+          # file voids cargo-apk's signature. It never echoes the signing command (AGENTS.md rule 4).
+          cargo xtask apk --release
 
       - name: Find the APK
         id: apk
@@ -423,14 +445,21 @@ jobs:
           grep -q "package: name='ai.storyteller.gridcraft'" "$RUNNER_TEMP/badging.txt" || { echo "wrong package"; exit 1; }
           grep -q "sdkVersion:'28'" "$RUNNER_TEMP/badging.txt" || { echo "min SDK is not 28"; exit 1; }
           grep -q "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt" || { echo "target SDK is not 35"; exit 1; }
-          grep -q "launchable-activity: name='android.app.NativeActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no NativeActivity launcher"; exit 1; }
-          # badging prints an application-label line only when the APK has a resource table (the
-          # launcher icon, the first resource, arrives in P4); the compiled manifest is what the
-          # device's package manager reads, so check that instead.
+          grep -q "launchable-activity: name='ai.storyteller.gridcraft.GridcraftActivity'" "$RUNNER_TEMP/badging.txt" || { echo "no GridcraftActivity launcher"; exit 1; }
+          # The resource table exists (the launcher icon), so badging prints the application label
+          # and the icon lines too; the compiled manifest is what the device's package manager
+          # reads, so the label check stays there as well.
+          grep -q "application-label: 'GridCraft'" "$RUNNER_TEMP/badging.txt" || { echo "no application label"; exit 1; }
+          grep -q "application-icon-" "$RUNNER_TEMP/badging.txt" || { echo "no launcher icon"; exit 1; }
           "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android:label(0x01010001)="GridCraft"' "$RUNNER_TEMP/manifest.txt" || { echo "no app label"; exit 1; }
+          # The APK carries the activity's classes.dex (the Back answer) and says so: hasCode="false"
+          # gives the activity an empty dex path list and it never instantiates.
+          grep -q 'android:hasCode' "$RUNNER_TEMP/manifest.txt" || { echo "no hasCode attribute"; exit 1; }
+          grep 'android:hasCode' "$RUNNER_TEMP/manifest.txt" | grep -qi 'false' && { echo 'the manifest says hasCode=false: Android loads no dex'; exit 1; }
+          unzip -l "$apk" | grep -q "classes.dex" || { echo "no classes.dex: the Back answer would not be installed"; exit 1; }
           unzip -l "$apk" | grep -q "lib/${RUST_ABI}/" || { echo "no arm64 native library in the APK"; exit 1; }
-          echo "ok: package, arm64 native library, SDK levels, NativeActivity launcher and label are all in the APK"
+          echo "ok: package, arm64 library, SDK levels, GridcraftActivity launcher, icon, label, hasCode and classes.dex are all in the APK"
 
       - name: Stage the artifact with its SHA-256
         run: |
@@ -492,7 +521,7 @@ jobs:
           The desktop GridCraft on Android: a `NativeActivity` entry that opens the same app library as the desktop binary, with app-private storage, the in-app file browser serving every file dialog (Open, Save, Save As, picture import), the "All files access" grant for shared storage, a launcher icon, vendored winit with Android mouse input filled in, keyboard modifiers, touch panning and a 50% interface size for phones.
 
           ## What CI proved here
-          fmt, clippy with `-D warnings` on the UI, app and entry crates, the UI, engine, app and entry-crate tests, layering, asset attribution, the WASM build and an `aarch64-linux-android` cross-check all pass; then the release APK is built, its signature is checked against the keystore certificate, and its package, arm64 abi, SDK levels, `NativeActivity` launcher and app label are read back from the APK itself.
+          fmt, clippy with `-D warnings` on the UI, app and entry crates, the UI, engine, app and entry-crate tests, the APK glue guards, layering, asset attribution, the WASM build and an `aarch64-linux-android` cross-check all pass; then the release APK is built, its signature is checked against the keystore certificate, and its package, arm64 abi, SDK levels, `GridcraftActivity` launcher, launcher icon, `hasCode` and `classes.dex` are read back from the APK itself.
 
           ## What it cannot prove
           A hosted runner has no phone, so nothing here installs or drives the app. The port's device checks were run by hand on a Xiaomi 2311DRK48G (arm64-v8a) against this same commit; finger gestures, keyboard chords, mouse behaviour and the shared-storage grant still need a person's pass on a real device against **this signed APK**, which carries a different key than any debug build already installed.

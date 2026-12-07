@@ -11,11 +11,15 @@
 //! Android limitations (v1): no command line, so the launch is the default one — no control
 //! server, no `--sample`, no files to open. rfd and arboard have no backend for the target, so
 //! the system file dialogs and the system clipboard beyond egui's text stay desktop only: the
-//! in-app browser serves the file picks. There is no per-user settings folder (`HOME` and
-//! `XDG_CONFIG_HOME` are unset): preferences, logs and the browser's Documents live in the
-//! app-private storage the activity resolves.
+//! in-app browser serves the file picks, over the app-private storage and shared storage while
+//! Android's "All files access" grant holds (`android_access`). There is no per-user settings
+//! folder (`HOME` and `XDG_CONFIG_HOME` are unset): preferences, logs and the browser's Documents
+//! live in the app-private storage the activity resolves.
 //!
 //! On every other target this crate is empty: only Android's loader ever looks for `android_main`.
+
+#[cfg(target_os = "android")]
+mod android_access;
 
 /// NativeActivity's main-loop thread entry point (required; see the `android-activity` docs).
 /// winit pumps the activity's lifecycle and input events inside [`gridcraft::run_android`], which
@@ -24,7 +28,28 @@
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: android_activity::AndroidApp) {
-    if let Err(e) = gridcraft::run_android(app, None, None) {
+    // The "All files access" grant, checked and requested over JNI, and Back's record bound to the
+    // activity's class over JNI — this crate's one unsafe stays in `android_access`; the app only
+    // ever sees the plain closures built here.
+    let access = android_access::capture(&app);
+    // Bind before the loop starts, so no gesture can arrive against an unbound method. Android's
+    // own JNI name lookup cannot find this library from the app's class loader, so it is registered
+    // explicitly; if that fails the activity catches the call rather than crashing the app.
+    if let Some(a) = access {
+        android_access::register_back(a);
+    }
+    let shared = access.map(|a| gridcraft::SharedStorageAccess {
+        granted: std::sync::Arc::new(move || a.shared_storage_granted()),
+        ask: std::sync::Arc::new(move || {
+            a.ask_shared_storage_grant();
+        }),
+    });
+    // Android's Back, recorded by GridCraft's activity's back callback (`android_access::record_back`
+    // over JNI): Android answers Back itself before any key event reaches the app, so the activity
+    // consumes it and notes it here; the app answers Escape, which dismisses a dialog, a menu or a
+    // cancellation, and the activity stays foreground. Home still leaves.
+    let back = std::sync::Arc::new(android_access::take_back as fn() -> bool);
+    if let Err(e) = gridcraft::run_android(app, shared, Some(back)) {
         log::error!("gridcraft exited with an error: {e}");
     }
 }
