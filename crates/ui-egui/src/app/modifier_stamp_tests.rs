@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 //! The Android modifier stamp. winit's Android backend never emits `ModifiersChanged` (it
 //! ignores the meta state Android carries on every key event), so egui-winit's modifiers state
 //! is always empty there: a Ctrl+S chord reads as a bare S, a Ctrl+wheel as a plain wheel and a
