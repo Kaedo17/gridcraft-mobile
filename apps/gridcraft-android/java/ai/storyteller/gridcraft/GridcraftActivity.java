@@ -92,12 +92,14 @@ public class GridcraftActivity extends NativeActivity {
     /** DIAGNOSTIC, once per process: where does this ROM's Back actually go?
      *
      *  The registration above sticks on no device class this port was verified on: the callback
-     *  registered on `Window#getOnBackInvokedDispatcher()`'s object is never dispatched, and the
-     *  reflection fallback fails because `ViewRootImpl` declares no `getOnBackInvokedDispatcher`
-     *  at all. Before choosing the next registration route, ask the device what the window's
-     *  implementation actually exposes: the owner's class and its Back-related declared methods
-     *  and fields, walking every superclass, whether it implements the owner interface at all,
-     *  and the class of the dispatcher each route yields. */
+     *  registered on the activity's dispatcher is never dispatched, and the reflection fallback
+     *  fails on the window's implementation. The platform's owner interface is not part of the
+     *  public SDK jar — `android.window` publishes only the callback, the dispatcher and the
+     *  splash types — so there is no compile-time handle to ask it; the owner's class chain is
+     *  walked by reflection instead, and every public route the jar does carry (the activity's
+     *  and the window's accessors, `View#findOnBackInvokedDispatcher`, the `ViewParent` child
+     *  lookup) is logged with the class and identity of what it yields. Whichever object Back is
+     *  dispatched through is the one the next registration must target. */
     private boolean backRouteDiagnosed = false;
 
     private void diagnoseBackRoute() {
@@ -105,13 +107,15 @@ public class GridcraftActivity extends NativeActivity {
             return;
         }
         backRouteDiagnosed = true;
-        try {
-            android.view.View decor = getWindow().peekDecorView();
-            Object owner = decor != null ? decor.getParent() : null;
-            if (owner == null) {
-                android.util.Log.w("GridCraft", "back route: no window owner to diagnose");
-                return;
-            }
+        final android.view.View decor = getWindow().peekDecorView();
+        if (decor == null) {
+            android.util.Log.w("GridCraft", "back route: no decor view to diagnose");
+            return;
+        }
+        final android.view.ViewParent owner = decor.getParent();
+        android.util.Log.i("GridCraft", "back route: the window owner is "
+            + (owner == null ? "null" : owner.getClass().getName()));
+        if (owner != null) {
             for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
                 StringBuilder methods = new StringBuilder();
                 for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
@@ -125,20 +129,50 @@ public class GridcraftActivity extends NativeActivity {
                         fields.append(f.getName()).append(' ');
                     }
                 }
-                android.util.Log.i("GridCraft", "back route: " + c.getName() + " methods=[" + methods + "] fields=[" + fields + "]");
+                android.util.Log.i("GridCraft", "back route: " + c.getName()
+                    + " methods=[" + methods + "] fields=[" + fields + "]");
+                for (Class<?> iface : c.getInterfaces()) {
+                    boolean declaresAccessor = false;
+                    for (java.lang.reflect.Method m : iface.getMethods()) {
+                        if (m.getName().equals("getOnBackInvokedDispatcher")) {
+                            declaresAccessor = true;
+                            break;
+                        }
+                    }
+                    android.util.Log.i("GridCraft", "back route: " + c.getName()
+                        + " implements " + iface.getName()
+                        + (declaresAccessor ? ", which declares the dispatcher accessor" : ""));
+                    if (declaresAccessor) {
+                        try {
+                            Object dispatcher = iface.getMethod("getOnBackInvokedDispatcher").invoke(owner);
+                            logDispatcherRoute(iface.getName() + " on the owner", () -> dispatcher);
+                        } catch (Throwable unreachable) {
+                            android.util.Log.w("GridCraft", "back route: " + iface.getName()
+                                + " declares the accessor but it did not answer: " + unreachable);
+                        }
+                    }
+                }
             }
-            Object windowDispatcher = getOnBackInvokedDispatcher();
-            android.util.Log.i("GridCraft", "back route: window dispatcher class " + windowDispatcher.getClass().getName());
-            if (owner instanceof android.window.WindowOnBackInvokedDispatcherOwner) {
-                android.window.WindowOnBackInvokedDispatcherOwner o = (android.window.WindowOnBackInvokedDispatcherOwner) owner;
-                android.window.OnBackInvokedDispatcher d = o.getOnBackInvokedDispatcher();
-                android.util.Log.i("GridCraft", "back route: owner implements the owner interface; dispatcher "
-                    + (d == null ? "null" : d.getClass().getName()) + " same-as-window=" + (d == windowDispatcher));
-            } else {
-                android.util.Log.i("GridCraft", "back route: owner does not implement WindowOnBackInvokedDispatcherOwner");
-            }
+        }
+        logDispatcherRoute("activity route", this::getOnBackInvokedDispatcher);
+        logDispatcherRoute("window route", () -> getWindow().getOnBackInvokedDispatcher());
+        logDispatcherRoute("decor view route", () -> decor.findOnBackInvokedDispatcher());
+        logDispatcherRoute("owner-as-viewparent route",
+            () -> owner.findOnBackInvokedDispatcherForChild(decor, decor));
+    }
+
+    /** Logs what one dispatcher route yields: the class and the identity of the object, so the
+     *  routes can be told apart from one log. A route that fails logs its own failure; the
+     *  remaining routes still run. */
+    private void logDispatcherRoute(String name, java.util.function.Supplier<Object> route) {
+        try {
+            Object dispatcher = route.get();
+            android.util.Log.i("GridCraft", "back route: " + name + " yields "
+                + (dispatcher == null ? "null"
+                    : dispatcher.getClass().getName() + "@"
+                        + Integer.toHexString(System.identityHashCode(dispatcher))));
         } catch (Throwable broken) {
-            android.util.Log.w("GridCraft", "back route: the diagnosis failed: " + broken);
+            android.util.Log.w("GridCraft", "back route: " + name + " failed: " + broken);
         }
     }
 
