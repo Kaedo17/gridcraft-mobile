@@ -85,6 +85,60 @@ public class GridcraftActivity extends NativeActivity {
         if (hasFocus) {
             registerBackCallback();
             registerOnWindowDispatcher();
+            diagnoseBackRoute();
+        }
+    }
+
+    /** DIAGNOSTIC, once per process: where does this ROM's Back actually go?
+     *
+     *  The registration above sticks on no device class this port was verified on: the callback
+     *  registered on `Window#getOnBackInvokedDispatcher()`'s object is never dispatched, and the
+     *  reflection fallback fails because `ViewRootImpl` declares no `getOnBackInvokedDispatcher`
+     *  at all. Before choosing the next registration route, ask the device what the window's
+     *  implementation actually exposes: the owner's class and its Back-related declared methods
+     *  and fields, walking every superclass, whether it implements the owner interface at all,
+     *  and the class of the dispatcher each route yields. */
+    private boolean backRouteDiagnosed = false;
+
+    private void diagnoseBackRoute() {
+        if (backRouteDiagnosed) {
+            return;
+        }
+        backRouteDiagnosed = true;
+        try {
+            android.view.View decor = getWindow().peekDecorView();
+            Object owner = decor != null ? decor.getParent() : null;
+            if (owner == null) {
+                android.util.Log.w("GridCraft", "back route: no window owner to diagnose");
+                return;
+            }
+            for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
+                StringBuilder methods = new StringBuilder();
+                for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                    if (m.getName().toLowerCase().contains("back")) {
+                        methods.append(m.getName()).append(' ');
+                    }
+                }
+                StringBuilder fields = new StringBuilder();
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (f.getName().toLowerCase().contains("back")) {
+                        fields.append(f.getName()).append(' ');
+                    }
+                }
+                android.util.Log.i("GridCraft", "back route: " + c.getName() + " methods=[" + methods + "] fields=[" + fields + "]");
+            }
+            Object windowDispatcher = getOnBackInvokedDispatcher();
+            android.util.Log.i("GridCraft", "back route: window dispatcher class " + windowDispatcher.getClass().getName());
+            if (owner instanceof android.window.WindowOnBackInvokedDispatcherOwner) {
+                android.window.WindowOnBackInvokedDispatcherOwner o = (android.window.WindowOnBackInvokedDispatcherOwner) owner;
+                android.window.OnBackInvokedDispatcher d = o.getOnBackInvokedDispatcher();
+                android.util.Log.i("GridCraft", "back route: owner implements the owner interface; dispatcher "
+                    + (d == null ? "null" : d.getClass().getName()) + " same-as-window=" + (d == windowDispatcher));
+            } else {
+                android.util.Log.i("GridCraft", "back route: owner does not implement WindowOnBackInvokedDispatcherOwner");
+            }
+        } catch (Throwable broken) {
+            android.util.Log.w("GridCraft", "back route: the diagnosis failed: " + broken);
         }
     }
 
