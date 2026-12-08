@@ -151,4 +151,12 @@ egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev
 eframe = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564" }
 egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564" }
 egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+# Vendored winit (third_party/winit): the pinned `storytold/winit` fork, rev
+# a517b3846ee8457d84ee4975110bfda6797c44dc, egui-0.37-compatible, with the Android
+# mouse input filled in (wheel, right and middle buttons, hover) and the primary
+# button deduped (button-state derivation included); the fork carries upstream's
+# `// TODO mouse events` there, and winit 0.31 is still in beta. The delta is
+# Android-only, so every other target compiles the pinned revision unchanged.
+# The tree is a verbatim copy of the sibling port's vendor directory; the README
+# inside records the delta and the rebase steps.
+winit = { path = "third_party/winit" }
