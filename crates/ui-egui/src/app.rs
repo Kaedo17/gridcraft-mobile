@@ -20,6 +20,8 @@ mod files;
 mod fonts;
 mod input;
 mod keys;
+#[cfg(test)]
+mod modifier_stamp_tests;
 mod prefs;
 mod print;
 mod quit;
@@ -47,6 +49,8 @@ impl SheetApp {
             print_feedback_seen: None,
             synthetic: Default::default(),
             ctrl_wheel: false,
+            #[cfg(target_os = "android")]
+            android_modifiers: egui::Modifiers::NONE,
             synthetic_pending: false,
             synthetic_injected_at_pass: None,
             control_rx: None,
