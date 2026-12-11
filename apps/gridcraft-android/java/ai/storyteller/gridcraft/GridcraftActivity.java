@@ -49,18 +49,17 @@ public class GridcraftActivity extends NativeActivity {
         registerBackCallback();
     }
 
-    /** Registers the back callback on the window's dispatcher, once per dispatcher object.
+    /** Registers the back callback on the activity's dispatcher, once per dispatcher object.
      *
-     *  DIAGNOSTIC AND FIX: on the device class this port is verified on (a Xiaomi at Android 17)
-     *  the callback registered here before the window attaches is not on the window dispatcher's
-     *  list afterwards (dumpsys shows only the system's own), and an injected Back key then reaches
-     *  neither this callback nor the legacy key path. Re-registering against the dispatcher the
-     *  window actually uses, once it is attached and focused, is the part that can stick; the
-     *  identity guard keeps a re-registered callback from being registered twice on one dispatcher.
-     *  The manifest's `enable_on_back_invoked_callback` asks for the platform back APIs too, but
-     *  cargo-apk 0.10 does not write the flag; the dispatcher accepts a registered callback only
-     *  for an opted-in app, and the entry crate's target SDK 36 is the opt-in (Android 16+ enables
-     *  the back-callback APIs by default at target 36), so this registration is what answers Back. */
+     *  On the device class this port is verified on (a Xiaomi at Android 17) a callback registered
+     *  before the window attaches is never dispatched: the dispatcher Back goes through belongs to
+     *  the window's implementation, not to the one the activity's accessor hands out, so
+     *  `registerOnWindowDispatcher` re-registers on the real one once the window is focused. Both
+     *  registrations only reach Back on an opted-in app: the dispatcher drops a registered callback
+     *  for an app that has not opted into the back-callback APIs, and the entry crate's target SDK
+     *  36 is that opt-in (Android 16+ enables the back-callback APIs by default at target 36, which
+     *  cargo-apk 0.10 cannot express any other way). The identity guard keeps a callback from being
+     *  registered twice on one dispatcher. */
     private void registerBackCallback() {
         if (android.os.Build.VERSION.SDK_INT < 33) {
             return;
@@ -87,94 +86,6 @@ public class GridcraftActivity extends NativeActivity {
         if (hasFocus) {
             registerBackCallback();
             registerOnWindowDispatcher();
-            diagnoseBackRoute();
-        }
-    }
-
-    /** DIAGNOSTIC, once per process: where does this ROM's Back actually go?
-     *
-     *  The registration above sticks on no device class this port was verified on: the callback
-     *  registered on the activity's dispatcher is never dispatched, and the reflection fallback
-     *  fails on the window's implementation. The platform's owner interface is not part of the
-     *  public SDK jar — `android.window` publishes only the callback, the dispatcher and the
-     *  splash types — so there is no compile-time handle to ask it; the owner's class chain is
-     *  walked by reflection instead, and every public route the jar does carry (the activity's
-     *  and the window's accessors, `View#findOnBackInvokedDispatcher`, the `ViewParent` child
-     *  lookup) is logged with the class and identity of what it yields. Whichever object Back is
-     *  dispatched through is the one the next registration must target. */
-    private boolean backRouteDiagnosed = false;
-
-    private void diagnoseBackRoute() {
-        if (backRouteDiagnosed) {
-            return;
-        }
-        backRouteDiagnosed = true;
-        final android.view.View decor = getWindow().peekDecorView();
-        if (decor == null) {
-            android.util.Log.w("GridCraft", "back route: no decor view to diagnose");
-            return;
-        }
-        final android.view.ViewParent owner = decor.getParent();
-        android.util.Log.i("GridCraft", "back route: the window owner is "
-            + (owner == null ? "null" : owner.getClass().getName()));
-        if (owner != null) {
-            for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
-                StringBuilder methods = new StringBuilder();
-                for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
-                    if (m.getName().toLowerCase().contains("back")) {
-                        methods.append(m.getName()).append(' ');
-                    }
-                }
-                StringBuilder fields = new StringBuilder();
-                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                    if (f.getName().toLowerCase().contains("back")) {
-                        fields.append(f.getName()).append(' ');
-                    }
-                }
-                android.util.Log.i("GridCraft", "back route: " + c.getName()
-                    + " methods=[" + methods + "] fields=[" + fields + "]");
-                for (Class<?> iface : c.getInterfaces()) {
-                    boolean declaresAccessor = false;
-                    for (java.lang.reflect.Method m : iface.getMethods()) {
-                        if (m.getName().equals("getOnBackInvokedDispatcher")) {
-                            declaresAccessor = true;
-                            break;
-                        }
-                    }
-                    android.util.Log.i("GridCraft", "back route: " + c.getName()
-                        + " implements " + iface.getName()
-                        + (declaresAccessor ? ", which declares the dispatcher accessor" : ""));
-                    if (declaresAccessor) {
-                        try {
-                            Object dispatcher = iface.getMethod("getOnBackInvokedDispatcher").invoke(owner);
-                            logDispatcherRoute(iface.getName() + " on the owner", () -> dispatcher);
-                        } catch (Throwable unreachable) {
-                            android.util.Log.w("GridCraft", "back route: " + iface.getName()
-                                + " declares the accessor but it did not answer: " + unreachable);
-                        }
-                    }
-                }
-            }
-        }
-        logDispatcherRoute("activity route", this::getOnBackInvokedDispatcher);
-        logDispatcherRoute("window route", () -> getWindow().getOnBackInvokedDispatcher());
-        logDispatcherRoute("decor view route", () -> decor.findOnBackInvokedDispatcher());
-        logDispatcherRoute("owner-as-viewparent route",
-            () -> owner.findOnBackInvokedDispatcherForChild(decor, decor));
-    }
-
-    /** Logs what one dispatcher route yields: the class and the identity of the object, so the
-     *  routes can be told apart from one log. A route that fails logs its own failure; the
-     *  remaining routes still run. */
-    private void logDispatcherRoute(String name, java.util.function.Supplier<Object> route) {
-        try {
-            Object dispatcher = route.get();
-            android.util.Log.i("GridCraft", "back route: " + name + " yields "
-                + (dispatcher == null ? "null"
-                    : dispatcher.getClass().getName() + "@"
-                        + Integer.toHexString(System.identityHashCode(dispatcher))));
-        } catch (Throwable broken) {
-            android.util.Log.w("GridCraft", "back route: " + name + " failed: " + broken);
         }
     }
 
@@ -185,10 +96,9 @@ public class GridcraftActivity extends NativeActivity {
      *  `ProxyOnBackInvokedDispatcher`, and the callback registered on it is never dispatched:
      *  the dispatcher Back is dispatched through belongs to the window's implementation,
      *  `ViewRootImpl`, which carries the real `WindowOnBackInvokedDispatcher`. `ViewRootImpl`'s
-     *  own accessor exists but is a hidden method the platform blocks from app reflection — the
-     *  hiddenapi log denies it and the lookup throws `NoSuchMethodException` — which is what the
-     *  reflection route used to hit. The public `View` lookup is public API in every platform
-     *  jar this port builds against and answers with the real dispatcher. The identity guard
+     *  own accessor exists but is a hidden method the platform blocks from app reflection, so the
+     *  public `View` lookup is the only route to the real dispatcher; it is public API in every
+     *  platform jar this port builds against and answers with the real one. The identity guard
      *  keeps a re-registered callback from being registered twice on one dispatcher; the catch
      *  keeps a platform without the lookup on the activity's registration alone. */
     private void registerOnWindowDispatcher() {
