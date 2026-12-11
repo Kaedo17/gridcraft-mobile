@@ -66,7 +66,15 @@ max_sdk_version = 29
 
 [package.metadata.android.sdk]
 min_sdk_version = 28
-target_sdk_version = 35
+# 36, not 35: the platform-back opt-in the entry crate asks for above
+# (enable_on_back_invoked_callback) is a key cargo-apk 0.10 drops at deserialization, so the built
+# manifest never carries it and the device's window dispatcher refuses the registered callback
+# ("OnBackInvokedCallback is not enabled for the application", once per registration, on a Xiaomi
+# at Android 17). Android 16 flips the default instead: an app targeting SDK 36 or higher has
+# predictive back — and with it the back-callback APIs — enabled by default, so targeting 36 buys
+# the opt-in through the targetSdkVersion the plumbing does carry. The legacy KEYCODE_BACK path in
+# the glue stays for Android 12 and below, which ignore the default (min_sdk_version = 28).
+target_sdk_version = 36
 
 [package.metadata.android.application]
 label = "GridCraft"

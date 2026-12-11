@@ -58,7 +58,9 @@ public class GridcraftActivity extends NativeActivity {
      *  window actually uses, once it is attached and focused, is the part that can stick; the
      *  identity guard keeps a re-registered callback from being registered twice on one dispatcher.
      *  The manifest's `enable_on_back_invoked_callback` asks for the platform back APIs too, but
-     *  cargo-apk 0.10 does not write the flag, so this registration is what answers Back. */
+     *  cargo-apk 0.10 does not write the flag; the dispatcher accepts a registered callback only
+     *  for an opted-in app, and the entry crate's target SDK 36 is the opt-in (Android 16+ enables
+     *  the back-callback APIs by default at target 36), so this registration is what answers Back. */
     private void registerBackCallback() {
         if (android.os.Build.VERSION.SDK_INT < 33) {
             return;

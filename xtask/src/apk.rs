@@ -418,6 +418,17 @@ fn check_glue(root: &Path, release: bool) -> Result<(), String> {
              Xiaomi at Android 17), so an injected Back key answers nothing"
         ));
     }
+    // cargo-apk 0.10 drops enable_on_back_invoked_callback at deserialization, so the opt-in it
+    // stands for reaches the device through the target SDK instead: Android 16 enables predictive
+    // back — and the back-callback APIs — by default for apps targeting SDK 36 or higher. Below 36
+    // the dispatcher on an Android 16+ device refuses the registered callback again.
+    if !toml.contains("target_sdk_version = 36") {
+        return Err(format!(
+            "{ENTRY_MANIFEST} must set target_sdk_version = 36: cargo-apk 0.10 cannot write \
+             enable_on_back_invoked_callback into the manifest, and Android 16+ devices opt the app \
+             into the back-callback APIs only at target SDK 36 or higher"
+        ));
+    }
     let java = std::fs::read_to_string(root.join(JAVA_SRC).join("ai/storyteller/gridcraft/GridcraftActivity.java"))
         .map_err(|e| format!("read the activity glue: {e}"))?;
     if !java.contains("KEYCODE_BACK") || !java.contains(BACK_RECORD) {
@@ -524,6 +535,9 @@ mod tests {
     fn the_entry_crate_asks_for_the_back_apis() {
         let toml = std::fs::read_to_string(crate::root().join(ENTRY_MANIFEST)).unwrap();
         assert!(toml.contains("enable_on_back_invoked_callback = true"), "the entry crate must ask cargo-apk for the flag, got:\n{toml}");
+        // The flag cargo-apk drops reaches the device through the target SDK: Android 16+ devices
+        // enable the back-callback APIs by default only at target SDK 36 or higher.
+        assert!(toml.contains("target_sdk_version = 36"), "the entry crate must target SDK 36 for the back-callback default, got:\n{toml}");
         let named_and_carries_code =
             format!("<manifest package=\"p\"><application android:name=\"{GLUE_ACTIVITY}\" android:hasCode=\"true\"/></manifest>");
         check_manifest(&named_and_carries_code).expect("a manifest naming the activity and carrying code passes");
